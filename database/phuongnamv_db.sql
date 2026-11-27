@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: localhost:3306
--- Generation Time: Nov 12, 2026 at 07:24 AM
+-- Generation Time: Nov 26, 2026 at 01:31 AM
 -- Server version: 5.7.44
 -- PHP Version: 8.2.33
 
@@ -2727,7 +2727,165 @@ INSERT INTO `db_lms_audit_logs` (`id`, `actor_user_id`, `actor_type`, `action`, 
 (212, 1, 'admin', 'enable_minitest', 'tests', 9, '{\"id\":9,\"class_id\":1,\"cycle_id\":1,\"topic_id\":34,\"test_type\":\"minitest\",\"title\":\"[DEMO] Model Intermediate 2 - Minitest chờ chấm\",\"test_file_url\":\"test\\/202610\\/model-intermediate-2-minitest.pdf\",\"deadline\":\"2026-11-30 23:59:00\",\"max_score\":\"20.00\",\"review_score\":null,\"lesson_summary_url\":\"test\\/202610\\/model-intermediate-2-grading-template.pdf\",\"status\":\"draft\",\"created_by\":2,\"created_at\":\"2026-11-07 03:36:42\",\"updated_at\":\"2026-11-11 16:34:56\"}', '{\"id\":9,\"class_id\":1,\"cycle_id\":1,\"topic_id\":34,\"test_type\":\"minitest\",\"title\":\"[DEMO] Model Intermediate 2 - Minitest chờ chấm\",\"test_file_url\":\"test\\/202610\\/model-intermediate-2-minitest.pdf\",\"deadline\":\"2026-11-30 23:59:00\",\"max_score\":\"20.00\",\"review_score\":null,\"lesson_summary_url\":\"test\\/202610\\/model-intermediate-2-grading-template.pdf\",\"status\":\"published\",\"created_by\":2,\"created_at\":\"2026-11-07 03:36:42\",\"updated_at\":\"2026-11-11 17:17:02\"}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36', '2026-11-11 17:17:02'),
 (213, 1, 'admin', 'disable_minitest', 'tests', 9, '{\"id\":9,\"class_id\":1,\"cycle_id\":1,\"topic_id\":34,\"test_type\":\"minitest\",\"title\":\"[DEMO] Model Intermediate 2 - Minitest chờ chấm\",\"test_file_url\":\"test\\/202610\\/model-intermediate-2-minitest.pdf\",\"deadline\":\"2026-11-30 23:59:00\",\"max_score\":\"20.00\",\"review_score\":null,\"lesson_summary_url\":\"test\\/202610\\/model-intermediate-2-grading-template.pdf\",\"status\":\"published\",\"created_by\":2,\"created_at\":\"2026-11-07 03:36:42\",\"updated_at\":\"2026-11-11 17:17:02\"}', '{\"id\":9,\"class_id\":1,\"cycle_id\":1,\"topic_id\":34,\"test_type\":\"minitest\",\"title\":\"[DEMO] Model Intermediate 2 - Minitest chờ chấm\",\"test_file_url\":\"test\\/202610\\/model-intermediate-2-minitest.pdf\",\"deadline\":\"2026-11-30 23:59:00\",\"max_score\":\"20.00\",\"review_score\":null,\"lesson_summary_url\":\"test\\/202610\\/model-intermediate-2-grading-template.pdf\",\"status\":\"draft\",\"created_by\":2,\"created_at\":\"2026-11-07 03:36:42\",\"updated_at\":\"2026-11-11 17:17:38\"}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36', '2026-11-11 17:17:38'),
 (214, 1, 'admin', 'enable_minitest', 'tests', 9, '{\"id\":9,\"class_id\":1,\"cycle_id\":1,\"topic_id\":34,\"test_type\":\"minitest\",\"title\":\"[DEMO] Model Intermediate 2 - Minitest chờ chấm\",\"test_file_url\":\"test\\/202610\\/model-intermediate-2-minitest.pdf\",\"deadline\":\"2026-11-30 23:59:00\",\"max_score\":\"20.00\",\"review_score\":null,\"lesson_summary_url\":\"test\\/202610\\/model-intermediate-2-grading-template.pdf\",\"status\":\"draft\",\"created_by\":2,\"created_at\":\"2026-11-07 03:36:42\",\"updated_at\":\"2026-11-11 17:17:38\"}', '{\"id\":9,\"class_id\":1,\"cycle_id\":1,\"topic_id\":34,\"test_type\":\"minitest\",\"title\":\"[DEMO] Model Intermediate 2 - Minitest chờ chấm\",\"test_file_url\":\"test\\/202610\\/model-intermediate-2-minitest.pdf\",\"deadline\":\"2026-11-30 23:59:00\",\"max_score\":\"20.00\",\"review_score\":null,\"lesson_summary_url\":\"test\\/202610\\/model-intermediate-2-grading-template.pdf\",\"status\":\"published\",\"created_by\":2,\"created_at\":\"2026-11-07 03:36:42\",\"updated_at\":\"2026-11-12 08:55:24\"}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36', '2026-11-12 08:55:24'),
-(215, NULL, 'user', 'create_class', 'classes', 39, NULL, '{\"program_id\":1,\"subject_id\":15,\"new_subject_name\":\"Test Subject Demo\",\"teacher_id\":10,\"class_type\":\"one_on_one\",\"name\":\"Lop Test Moi\",\"price_per_session\":500000,\"teacher_percentage\":50,\"total_sessions\":10,\"start_date\":\"2026-11-12\",\"student_ids\":[5],\"schedules\":[{\"day\":2,\"start\":\"17:00\",\"end\":\"18:30\"}]}', NULL, NULL, '2026-11-12 13:37:29');
+(215, NULL, 'user', 'create_class', 'classes', 39, NULL, '{\"program_id\":1,\"subject_id\":15,\"new_subject_name\":\"Test Subject Demo\",\"teacher_id\":10,\"class_type\":\"one_on_one\",\"name\":\"Lop Test Moi\",\"price_per_session\":500000,\"teacher_percentage\":50,\"total_sessions\":10,\"start_date\":\"2026-11-12\",\"student_ids\":[5],\"schedules\":[{\"day\":2,\"start\":\"17:00\",\"end\":\"18:30\"}]}', NULL, NULL, '2026-11-12 13:37:29'),
+(216, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":3,\"hw_deadline_time\":null,\"hw_check_hours\":24,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":73,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-04 16:38:22\",\"updated_at\":\"2026-11-04 16:38:22\"},{\"id\":74,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-04 16:38:22\",\"updated_at\":\"2026-11-04 16:38:22\"}],\"student_ids\":[6],\"topic_ids\":[]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":3,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":81,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-19 09:46:52\",\"updated_at\":\"2026-11-19 09:46:52\"},{\"id\":82,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-19 09:46:52\",\"updated_at\":\"2026-11-19 09:46:52\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36', '2026-11-19 09:46:52'),
+(217, 2, 'teacher', 'update_lesson_summary', 'sessions', 231, '{\"id\":231,\"class_id\":4,\"cycle_id\":45,\"teacher_id\":2,\"topic_id\":null,\"topic_ids\":null,\"session_date\":\"2026-11-18\",\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"lesson_summary\":null,\"hw_content\":null,\"hw_deadline\":null,\"hw_attached_files\":null,\"status\":\"upcoming\",\"is_summary_late\":0,\"summary_submitted_at\":null,\"created_at\":\"2026-11-17 17:16:03\",\"updated_at\":\"2026-11-17 17:16:03\"}', '{\"id\":231,\"class_id\":4,\"cycle_id\":45,\"teacher_id\":2,\"topic_id\":33,\"topic_ids\":\"[33]\",\"session_date\":\"2026-11-18\",\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"lesson_summary\":null,\"hw_content\":\"Làm bài 22\",\"hw_deadline\":\"2026-11-20 13:14:00\",\"hw_attached_files\":\"[\\\"hw\\\\\\/202611\\\\\\/46d84c5b3dac9bf8.pdf\\\"]\",\"status\":\"finished\",\"is_summary_late\":0,\"summary_submitted_at\":\"2026-11-19 06:14:43\",\"created_at\":\"2026-11-17 17:16:03\",\"updated_at\":\"2026-11-19 13:14:43\"}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36', '2026-11-19 13:14:43'),
+(218, 2, 'teacher', 'update_lesson_summary', 'sessions', 231, '{\"id\":231,\"class_id\":4,\"cycle_id\":45,\"teacher_id\":2,\"topic_id\":33,\"topic_ids\":\"[33]\",\"session_date\":\"2026-11-18\",\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"lesson_summary\":null,\"hw_content\":\"Làm bài 22\",\"hw_deadline\":\"2026-11-20 13:14:00\",\"hw_attached_files\":\"[\\\"hw\\\\\\/202611\\\\\\/46d84c5b3dac9bf8.pdf\\\"]\",\"status\":\"finished\",\"is_summary_late\":0,\"summary_submitted_at\":\"2026-11-19 06:14:43\",\"created_at\":\"2026-11-17 17:16:03\",\"updated_at\":\"2026-11-19 13:14:43\"}', '{\"id\":231,\"class_id\":4,\"cycle_id\":45,\"teacher_id\":2,\"topic_id\":33,\"topic_ids\":\"[33]\",\"session_date\":\"2026-11-18\",\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"lesson_summary\":null,\"hw_content\":\"Làm bài 22\",\"hw_deadline\":\"2026-11-20 13:14:00\",\"hw_attached_files\":null,\"status\":\"finished\",\"is_summary_late\":0,\"summary_submitted_at\":\"2026-11-19 06:37:00\",\"created_at\":\"2026-11-17 17:16:03\",\"updated_at\":\"2026-11-19 13:37:00\"}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36', '2026-11-19 13:37:00'),
+(219, 2, 'teacher', 'update_lesson_summary', 'sessions', 231, '{\"id\":231,\"class_id\":4,\"cycle_id\":45,\"teacher_id\":2,\"topic_id\":33,\"topic_ids\":\"[33]\",\"session_date\":\"2026-11-18\",\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"lesson_summary\":null,\"hw_content\":\"Làm bài 22\",\"hw_deadline\":\"2026-11-20 13:14:00\",\"hw_attached_files\":null,\"status\":\"finished\",\"is_summary_late\":0,\"summary_submitted_at\":\"2026-11-19 06:37:00\",\"created_at\":\"2026-11-17 17:16:03\",\"updated_at\":\"2026-11-19 13:37:00\"}', '{\"id\":231,\"class_id\":4,\"cycle_id\":45,\"teacher_id\":2,\"topic_id\":33,\"topic_ids\":\"[33]\",\"session_date\":\"2026-11-18\",\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"lesson_summary\":null,\"hw_content\":\"Làm bài 22\",\"hw_deadline\":\"2026-11-20 13:14:00\",\"hw_attached_files\":\"[\\\"hw\\\\\\/202611\\\\\\/bf05a777c4fed6b6.pdf\\\"]\",\"status\":\"finished\",\"is_summary_late\":0,\"summary_submitted_at\":\"2026-11-19 06:37:07\",\"created_at\":\"2026-11-17 17:16:03\",\"updated_at\":\"2026-11-19 13:37:07\"}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36', '2026-11-19 13:37:07'),
+(220, 2, 'teacher', 'update_lesson_summary', 'sessions', 231, '{\"id\":231,\"class_id\":4,\"cycle_id\":45,\"teacher_id\":2,\"topic_id\":33,\"topic_ids\":\"[33]\",\"session_date\":\"2026-11-18\",\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"lesson_summary\":null,\"hw_content\":\"Làm bài 22\",\"hw_deadline\":\"2026-11-20 13:14:00\",\"hw_attached_files\":\"[\\\"hw\\\\\\/202611\\\\\\/bf05a777c4fed6b6.pdf\\\"]\",\"status\":\"finished\",\"is_summary_late\":0,\"summary_submitted_at\":\"2026-11-19 06:37:07\",\"created_at\":\"2026-11-17 17:16:03\",\"updated_at\":\"2026-11-19 13:37:07\"}', '{\"id\":231,\"class_id\":4,\"cycle_id\":45,\"teacher_id\":2,\"topic_id\":33,\"topic_ids\":\"[33]\",\"session_date\":\"2026-11-18\",\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"lesson_summary\":null,\"hw_content\":\"Làm bài 22\",\"hw_deadline\":\"2026-11-20 13:14:00\",\"hw_attached_files\":\"[\\\"hw\\\\\\/202611\\\\\\/d040f80b62dd21c8.pdf\\\"]\",\"status\":\"finished\",\"is_summary_late\":0,\"summary_submitted_at\":\"2026-11-19 06:37:15\",\"created_at\":\"2026-11-17 17:16:03\",\"updated_at\":\"2026-11-19 13:37:15\"}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36', '2026-11-19 13:37:15'),
+(221, 2, 'teacher', 'update_lesson_summary', 'sessions', 231, '{\"id\":231,\"class_id\":4,\"cycle_id\":45,\"teacher_id\":2,\"topic_id\":33,\"topic_ids\":\"[33]\",\"session_date\":\"2026-11-18\",\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"lesson_summary\":null,\"hw_content\":\"Làm bài 22\",\"hw_deadline\":\"2026-11-20 13:14:00\",\"hw_attached_files\":\"[\\\"hw\\\\\\/202611\\\\\\/d040f80b62dd21c8.pdf\\\"]\",\"status\":\"finished\",\"is_summary_late\":0,\"summary_submitted_at\":\"2026-11-19 06:37:15\",\"created_at\":\"2026-11-17 17:16:03\",\"updated_at\":\"2026-11-19 13:37:15\"}', '{\"id\":231,\"class_id\":4,\"cycle_id\":45,\"teacher_id\":2,\"topic_id\":33,\"topic_ids\":\"[33]\",\"session_date\":\"2026-11-18\",\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"lesson_summary\":null,\"hw_content\":\"Làm bài 22\",\"hw_deadline\":\"2026-11-20 13:14:00\",\"hw_attached_files\":\"[\\\"hw\\\\\\/202611\\\\\\/d040f80b62dd21c8.pdf\\\",\\\"hw\\\\\\/202611\\\\\\/b5ef18ffeeaae67c.pdf\\\"]\",\"status\":\"finished\",\"is_summary_late\":0,\"summary_submitted_at\":\"2026-11-19 07:37:26\",\"created_at\":\"2026-11-17 17:16:03\",\"updated_at\":\"2026-11-19 14:37:26\"}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36', '2026-11-19 14:37:26'),
+(222, 6, 'student', 'submit_homework', 'session_students', 311, '{\"id\":311,\"session_id\":231,\"student_id\":6,\"hw_submission_files\":null,\"hw_submitted_at\":null,\"hw_submission_status\":\"not_submitted\",\"teacher_feedback_text\":null,\"teacher_feedback_files\":null,\"hw_graded_at\":null,\"is_graded_late\":0,\"reminder_sent_at\":null,\"grade\":null,\"status\":\"not_submitted\",\"created_at\":\"2026-11-17 17:16:12\",\"updated_at\":\"2026-11-17 17:16:12\"}', '{\"id\":311,\"session_id\":231,\"student_id\":6,\"hw_submission_files\":\"[\\\"hw\\\\\\/202611\\\\\\/d47f11fa8f34f7c3.pdf\\\"]\",\"hw_submitted_at\":\"2026-11-19 07:38:33\",\"hw_submission_status\":\"submitted_on_time\",\"teacher_feedback_text\":null,\"teacher_feedback_files\":null,\"hw_graded_at\":null,\"is_graded_late\":0,\"reminder_sent_at\":null,\"grade\":null,\"status\":\"submitted\",\"created_at\":\"2026-11-17 17:16:12\",\"updated_at\":\"2026-11-19 14:38:33\"}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36', '2026-11-19 14:38:33');
+INSERT INTO `db_lms_audit_logs` (`id`, `actor_user_id`, `actor_type`, `action`, `target_type`, `target_id`, `before_data`, `after_data`, `ip_address`, `user_agent`, `created_at`) VALUES
+(223, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":81,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-19 09:46:52\",\"updated_at\":\"2026-11-19 09:46:52\"},{\"id\":82,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-19 09:46:52\",\"updated_at\":\"2026-11-19 09:46:52\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":83,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:33:18\",\"updated_at\":\"2026-11-23 09:33:18\"},{\"id\":84,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:33:18\",\"updated_at\":\"2026-11-23 09:33:18\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-23 09:33:18'),
+(224, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":83,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:33:18\",\"updated_at\":\"2026-11-23 09:33:18\"},{\"id\":84,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:33:18\",\"updated_at\":\"2026-11-23 09:33:18\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":85,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:33:25\",\"updated_at\":\"2026-11-23 09:33:25\"},{\"id\":86,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:33:25\",\"updated_at\":\"2026-11-23 09:33:25\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-23 09:33:25'),
+(225, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":85,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:33:25\",\"updated_at\":\"2026-11-23 09:33:25\"},{\"id\":86,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:33:25\",\"updated_at\":\"2026-11-23 09:33:25\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":87,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:34:01\",\"updated_at\":\"2026-11-23 09:34:01\"},{\"id\":88,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:34:01\",\"updated_at\":\"2026-11-23 09:34:01\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-23 09:34:01'),
+(226, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":87,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:34:01\",\"updated_at\":\"2026-11-23 09:34:01\"},{\"id\":88,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:34:01\",\"updated_at\":\"2026-11-23 09:34:01\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":89,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:36\",\"updated_at\":\"2026-11-23 09:45:36\"},{\"id\":90,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:36\",\"updated_at\":\"2026-11-23 09:45:36\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-23 09:45:36'),
+(227, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":89,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:36\",\"updated_at\":\"2026-11-23 09:45:36\"},{\"id\":90,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:36\",\"updated_at\":\"2026-11-23 09:45:36\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":91,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:41\",\"updated_at\":\"2026-11-23 09:45:41\"},{\"id\":92,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:41\",\"updated_at\":\"2026-11-23 09:45:41\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-23 09:45:41'),
+(228, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":91,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:41\",\"updated_at\":\"2026-11-23 09:45:41\"},{\"id\":92,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:41\",\"updated_at\":\"2026-11-23 09:45:41\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":93,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:58\",\"updated_at\":\"2026-11-23 09:45:58\"},{\"id\":94,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:58\",\"updated_at\":\"2026-11-23 09:45:58\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-23 09:45:58'),
+(229, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":93,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:58\",\"updated_at\":\"2026-11-23 09:45:58\"},{\"id\":94,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:45:58\",\"updated_at\":\"2026-11-23 09:45:58\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":95,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:47:37\",\"updated_at\":\"2026-11-23 09:47:37\"},{\"id\":96,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:47:37\",\"updated_at\":\"2026-11-23 09:47:37\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.167 Safari/537.36 Antigravity/2.34.0', '2026-11-23 09:47:37'),
+(230, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":95,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:47:37\",\"updated_at\":\"2026-11-23 09:47:37\"},{\"id\":96,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:47:37\",\"updated_at\":\"2026-11-23 09:47:37\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":24,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":97,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:54:54\",\"updated_at\":\"2026-11-23 09:54:54\"},{\"id\":98,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:54:54\",\"updated_at\":\"2026-11-23 09:54:54\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.167 Safari/537.36 Antigravity/2.34.0', '2026-11-23 09:54:54'),
+(231, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":24,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":97,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:54:54\",\"updated_at\":\"2026-11-23 09:54:54\"},{\"id\":98,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:54:54\",\"updated_at\":\"2026-11-23 09:54:54\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":99,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:55:08\",\"updated_at\":\"2026-11-23 09:55:08\"},{\"id\":100,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:55:08\",\"updated_at\":\"2026-11-23 09:55:08\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.167 Safari/537.36 Antigravity/2.34.0', '2026-11-23 09:55:08'),
+(232, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":99,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:55:08\",\"updated_at\":\"2026-11-23 09:55:08\"},{\"id\":100,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:55:08\",\"updated_at\":\"2026-11-23 09:55:08\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":24,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":101,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:58:01\",\"updated_at\":\"2026-11-23 09:58:01\"},{\"id\":102,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:58:01\",\"updated_at\":\"2026-11-23 09:58:01\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-23 09:58:01'),
+(233, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":24,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":101,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:58:01\",\"updated_at\":\"2026-11-23 09:58:01\"},{\"id\":102,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:58:01\",\"updated_at\":\"2026-11-23 09:58:01\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":103,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:58:06\",\"updated_at\":\"2026-11-23 09:58:06\"},{\"id\":104,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:58:06\",\"updated_at\":\"2026-11-23 09:58:06\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-23 09:58:06'),
+(234, 1, 'admin', 'update_class', 'classes', 4, '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":null,\"hw_check_hours\":0,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":103,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:58:06\",\"updated_at\":\"2026-11-23 09:58:06\"},{\"id\":104,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:58:06\",\"updated_at\":\"2026-11-23 09:58:06\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '{\"id\":4,\"class_code\":\"CLS-IEL01\",\"program_id\":5,\"subject_id\":4,\"teacher_id\":2,\"class_type\":\"one_on_one\",\"name\":\"IELTS 1 kèm 1 - Hoàng Mai\",\"price_per_session\":\"500000.00\",\"teacher_percentage\":\"75.00\",\"total_sessions\":16,\"remaining_sessions\":2,\"hw_deadline_time\":\"12:00:00\",\"hw_check_hours\":24,\"test_grace_hours\":72,\"status\":\"active\",\"start_date\":\"2026-10-05\",\"created_at\":\"2026-10-29 17:18:05\",\"program_name\":\"Tiếng Anh chứng chỉ\",\"subject_name\":\"Luyện thi IELTS\",\"teacher_code\":\"TE001\",\"teacher_name\":\"Nguyễn Văn An\",\"service_fee_percentage\":\"48.00\",\"max_classes\":6,\"schedules\":[{\"id\":105,\"class_id\":4,\"day_of_week\":2,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:58:10\",\"updated_at\":\"2026-11-23 09:58:10\"},{\"id\":106,\"class_id\":4,\"day_of_week\":4,\"start_time\":\"19:00:00\",\"end_time\":\"20:30:00\",\"effective_from\":\"2026-10-05\",\"effective_to\":null,\"created_at\":\"2026-11-23 09:58:10\",\"updated_at\":\"2026-11-23 09:58:10\"}],\"student_ids\":[6],\"topic_ids\":[17,33]}', '127.0.0.1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-23 09:58:10');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `db_lms_chat_messages`
+--
+
+CREATE TABLE `db_lms_chat_messages` (
+  `id` bigint(20) UNSIGNED NOT NULL,
+  `room_id` bigint(20) UNSIGNED NOT NULL,
+  `sender_id` bigint(20) UNSIGNED NOT NULL,
+  `client_msg_id` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'UUID/idempotency key do client sinh: chống gửi trùng khi retry',
+  `message_type` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'text' COMMENT 'text | image | file',
+  `body` text COLLATE utf8mb4_unicode_ci,
+  `attachments` text COLLATE utf8mb4_unicode_ci COMMENT 'JSON [{name,path,mime,size}]',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `deleted_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `db_lms_chat_messages`
+--
+
+INSERT INTO `db_lms_chat_messages` (`id`, `room_id`, `sender_id`, `client_msg_id`, `message_type`, `body`, `attachments`, `created_at`, `deleted_at`) VALUES
+(1, 1, 1, '0452d225-cd43-4d67-866a-33607d03a106', 'text', 'chaof banj', NULL, '2026-11-16 03:26:45', NULL),
+(2, 13, 1, '2bfe4572-cb3a-4c25-a1f8-4e40cd5c7ca8', 'text', 'Chào teacher An', NULL, '2026-11-16 03:27:16', NULL),
+(3, 13, 2, '5a2360d0-83cd-43e7-a210-44dee263a788', 'text', 'xin chào', NULL, '2026-11-16 03:27:55', NULL),
+(4, 13, 1, 'c22fe90f-2d68-4907-b040-dc5aee9cd4cc', 'text', 'heloo', NULL, '2026-11-16 03:28:12', NULL),
+(5, 13, 2, '46d513f2-49b5-4021-ad10-49b721e2d013', 'text', '😊😊👍', NULL, '2026-11-16 03:28:29', NULL),
+(6, 13, 1, '7e059669-ef71-453b-b09e-389b9eac73a7', 'file', NULL, '[{\"name\":\"file-example_PDF_500_kB.pdf\",\"path\":\"chat\\/202611\\/0f9bf9cbfe6713e4.pdf\",\"ext\":\"pdf\",\"mime\":\"application\\/pdf\",\"size\":469513,\"is_image\":false}]', '2026-11-16 03:29:36', NULL),
+(7, 13, 2, '8fe6d7c1-2478-4be2-9d41-71fd6796fbbb', 'image', 'làm ứng dụng chat', '[{\"name\":\"da-nop-test.png\",\"path\":\"chat\\/202611\\/473c172f29c6fe52.png\",\"ext\":\"png\",\"mime\":\"image\\/png\",\"size\":669381,\"is_image\":true}]', '2026-11-16 03:32:38', NULL),
+(8, 17, 2, '31b54494-acaa-4a65-89f3-4084b29c71b8', 'text', 'chào Hương', NULL, '2026-11-16 03:33:47', NULL),
+(9, 13, 2, '15a202e2-d91b-428f-8734-5a500fca1aac', 'image', NULL, '[{\"name\":\"Chi tiết khóa học - Đã nộp test.png\",\"path\":\"chat\\/202611\\/a86f6d583728d7e1.png\",\"ext\":\"png\",\"mime\":\"image\\/png\",\"size\":501831,\"is_image\":true},{\"name\":\"Chi tiết Thêm buổi.png\",\"path\":\"chat\\/202611\\/8a9bc37b140bb8ec.png\",\"ext\":\"png\",\"mime\":\"image\\/png\",\"size\":486241,\"is_image\":true},{\"name\":\"Chi tiết Thêm buổi-1.png\",\"path\":\"chat\\/202611\\/8721ffde2d12e0bc.png\",\"ext\":\"png\",\"mime\":\"image\\/png\",\"size\":507565,\"is_image\":true}]', '2026-11-16 03:35:06', NULL),
+(10, 13, 2, '0f700939-339a-4a8a-a676-c54ae1ddf669', 'text', 'đã gửi', NULL, '2026-11-16 03:48:09', NULL);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `db_lms_chat_participants`
+--
+
+CREATE TABLE `db_lms_chat_participants` (
+  `id` bigint(20) UNSIGNED NOT NULL,
+  `room_id` bigint(20) UNSIGNED NOT NULL,
+  `user_id` bigint(20) UNSIGNED NOT NULL,
+  `last_read_message_id` bigint(20) UNSIGNED DEFAULT NULL,
+  `last_read_at` datetime DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `db_lms_chat_participants`
+--
+
+INSERT INTO `db_lms_chat_participants` (`id`, `room_id`, `user_id`, `last_read_message_id`, `last_read_at`, `created_at`, `updated_at`) VALUES
+(1, 1, 5, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(2, 2, 10, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(3, 3, 11, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(4, 4, 17, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(5, 5, 19, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(6, 6, 25, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(7, 7, 30, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(9, 9, 6, NULL, NULL, '2026-11-16 03:24:20', '2026-11-16 03:24:20'),
+(10, 10, 7, NULL, NULL, '2026-11-16 03:24:20', '2026-11-16 03:24:20'),
+(11, 11, 8, NULL, NULL, '2026-11-16 03:24:20', '2026-11-16 03:24:20'),
+(12, 12, 9, NULL, NULL, '2026-11-16 03:24:20', '2026-11-16 03:24:20'),
+(13, 13, 2, 10, '2026-11-19 07:33:30', '2026-11-16 03:26:15', '2026-11-19 14:33:30'),
+(14, 14, 2, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(15, 14, 5, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(16, 15, 2, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(17, 15, 6, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(18, 16, 2, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(19, 16, 7, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(20, 17, 2, 8, '2026-11-16 03:34:19', '2026-11-16 03:26:15', '2026-11-16 10:34:19'),
+(21, 17, 8, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(22, 18, 2, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(23, 18, 9, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(28, 23, 3, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(30, 25, 16, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(33, 28, 20, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(34, 29, 21, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(35, 30, 22, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(36, 31, 24, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(37, 32, 26, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(38, 33, 27, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(42, 36, 4, NULL, NULL, '2026-11-19 06:11:48', '2026-11-19 06:11:48'),
+(43, 36, 6, NULL, NULL, '2026-11-19 06:11:48', '2026-11-19 06:11:48');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `db_lms_chat_rooms`
+--
+
+CREATE TABLE `db_lms_chat_rooms` (
+  `id` bigint(20) UNSIGNED NOT NULL,
+  `room_type` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'direct' COMMENT 'direct | support',
+  `room_key` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL COMMENT 'direct:{min}:{max} | support:{user_id} (chống trùng phòng)',
+  `class_id` bigint(20) UNSIGNED DEFAULT NULL COMMENT 'lớp gần nhất làm ngữ cảnh (direct)',
+  `last_message_id` bigint(20) UNSIGNED DEFAULT NULL,
+  `last_message_at` datetime DEFAULT NULL,
+  `staff_last_read_id` bigint(20) UNSIGNED DEFAULT NULL COMMENT 'con trỏ đã đọc chung của Ban Giáo vụ (chỉ support)',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `db_lms_chat_rooms`
+--
+
+INSERT INTO `db_lms_chat_rooms` (`id`, `room_type`, `room_key`, `class_id`, `last_message_id`, `last_message_at`, `staff_last_read_id`, `created_at`, `updated_at`) VALUES
+(1, 'support', 'support:5', NULL, 1, '2026-11-16 03:26:45', 1, '2026-11-16 03:10:52', '2026-11-16 10:26:45'),
+(2, 'support', 'support:10', NULL, NULL, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(3, 'support', 'support:11', NULL, NULL, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(4, 'support', 'support:17', NULL, NULL, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(5, 'support', 'support:19', NULL, NULL, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(6, 'support', 'support:25', NULL, NULL, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(7, 'support', 'support:30', NULL, NULL, NULL, NULL, '2026-11-16 03:10:52', '2026-11-16 03:10:52'),
+(9, 'support', 'support:6', NULL, NULL, NULL, NULL, '2026-11-16 03:24:20', '2026-11-16 03:24:20'),
+(10, 'support', 'support:7', NULL, NULL, NULL, NULL, '2026-11-16 03:24:20', '2026-11-16 03:24:20'),
+(11, 'support', 'support:8', NULL, NULL, NULL, NULL, '2026-11-16 03:24:20', '2026-11-16 03:24:20'),
+(12, 'support', 'support:9', NULL, NULL, NULL, NULL, '2026-11-16 03:24:20', '2026-11-16 03:24:20'),
+(13, 'support', 'support:2', NULL, 10, '2026-11-16 03:48:09', 10, '2026-11-16 03:26:15', '2026-11-16 13:06:01'),
+(14, 'direct', 'direct:2:5', 1, NULL, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(15, 'direct', 'direct:2:6', 34, NULL, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(16, 'direct', 'direct:2:7', 35, NULL, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(17, 'direct', 'direct:2:8', 35, 8, '2026-11-16 03:33:47', NULL, '2026-11-16 03:26:15', '2026-11-16 10:33:47'),
+(18, 'direct', 'direct:2:9', 35, NULL, NULL, NULL, '2026-11-16 03:26:15', '2026-11-16 03:26:15'),
+(23, 'support', 'support:3', NULL, NULL, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(25, 'support', 'support:16', NULL, NULL, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(28, 'support', 'support:20', NULL, NULL, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(29, 'support', 'support:21', NULL, NULL, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(30, 'support', 'support:22', NULL, NULL, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(31, 'support', 'support:24', NULL, NULL, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(32, 'support', 'support:26', NULL, NULL, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(33, 'support', 'support:27', NULL, NULL, NULL, NULL, '2026-11-16 03:26:59', '2026-11-16 03:26:59'),
+(36, 'direct', 'direct:4:6', 38, NULL, NULL, NULL, '2026-11-19 06:11:48', '2026-11-19 06:11:48');
 
 -- --------------------------------------------------------
 
@@ -2766,7 +2924,7 @@ INSERT INTO `db_lms_classes` (`id`, `class_code`, `program_id`, `subject_id`, `t
 (1, 'CLS11-DCA77D', 1, 10, 2, 'one_on_one', 'Toán 1-1 - Duy Kiên 1117', '400000.00', NULL, 20, 14, '12:00:00', 24, 72, 'active', '2026-10-13', NULL, '2026-10-13 17:35:09', '2026-11-06 11:54:40', NULL),
 (2, 'CLSGR-67788A', 1, 10, 3, 'group', 'Toán Nhóm - Lớp 9-12', '300000.00', NULL, 12, 10, '18:00:00', 24, 72, 'active', '2026-10-13', NULL, '2026-10-13 17:35:09', '2026-11-03 11:56:27', NULL),
 (3, 'CLS-TA01', 3, 12, 4, 'group', 'Tiếng Anh Chuyên THCS 9A', '350000.00', '70.00', 24, 4, NULL, 24, 72, 'active', '2026-10-01', NULL, '2026-10-29 17:18:05', '2026-11-06 11:54:40', NULL),
-(4, 'CLS-IEL01', 5, 4, 2, 'one_on_one', 'IELTS 1 kèm 1 - Hoàng Mai', '500000.00', '75.00', 16, 3, NULL, 24, 72, 'active', '2026-10-05', NULL, '2026-10-29 17:18:05', '2026-11-06 11:54:40', NULL),
+(4, 'CLS-IEL01', 5, 4, 2, 'one_on_one', 'IELTS 1 kèm 1 - Hoàng Mai', '500000.00', '75.00', 16, 2, '12:00:00', 24, 72, 'active', '2026-10-05', '2026-11-25', '2026-10-29 17:18:05', '2026-11-23 09:58:10', NULL),
 (5, 'CLS-VL01', 7, 1, 3, 'one_on_one', 'Vật lý 1 kèm 1 - Chuyên Hà Nội', '450000.00', '70.00', 20, 0, NULL, 24, 72, 'active', '2026-10-01', NULL, '2026-10-30 08:31:21', '2026-10-30 22:37:29', NULL),
 (6, 'CLS11-SEED06', 2, 1, 2, 'one_on_one', 'Toán 1-1', '400000.00', NULL, 30, 0, NULL, 24, 72, 'active', '2026-10-10', NULL, '2026-10-30 05:11:12', '2026-10-30 23:49:36', NULL),
 (7, 'TE011', 3, 2, 3, 'one_on_one', 'Anh 1-1', '290000.00', NULL, 28, 0, NULL, 24, 72, 'active', '2026-10-04', NULL, '2026-10-30 05:11:46', '2026-11-06 11:54:40', NULL),
@@ -2932,7 +3090,9 @@ INSERT INTO `db_lms_class_topics` (`id`, `class_id`, `topic_id`, `order_index`, 
 (59, 35, 30, 0, '2026-11-03 13:35:07'),
 (60, 35, 31, 1, '2026-11-03 13:35:07'),
 (61, 1, 34, 2, '2026-11-03 14:01:43'),
-(62, 1, 35, 3, '2026-11-05 02:24:43');
+(62, 1, 35, 3, '2026-11-05 02:24:43'),
+(87, 4, 17, 0, '2026-11-23 09:58:10'),
+(88, 4, 33, 1, '2026-11-23 09:58:10');
 
 -- --------------------------------------------------------
 
@@ -2966,8 +3126,8 @@ CREATE TABLE `db_lms_course_cycles` (
 --
 
 INSERT INTO `db_lms_course_cycles` (`id`, `class_id`, `cycle_no`, `name`, `status`, `teacher_id`, `price_per_session`, `teacher_percentage`, `hw_deadline_time`, `hw_check_hours`, `test_grace_hours`, `start_date`, `expected_end_date`, `total_sessions`, `remaining_sessions`, `closed_at`, `created_at`, `updated_at`) VALUES
-(1, 1, 1, 'Khóa 1', 'active', 2, '400000.00', NULL, '12:00:00', 24, 72, '2026-10-13', NULL, 20, 17, NULL, '2026-10-15 17:13:42', '2026-11-02 09:04:14'),
-(2, 2, 1, 'Khóa 1', 'active', 3, '300000.00', NULL, '18:00:00', 24, 72, '2026-10-13', NULL, 12, 7, NULL, '2026-10-15 17:13:42', '2026-11-02 09:04:14'),
+(1, 1, 1, 'Khóa 1', 'active', 2, '400000.00', NULL, '12:00:00', 24, 72, '2026-10-13', '2026-11-12', 20, 17, NULL, '2026-10-15 17:13:42', '2026-11-17 16:20:53'),
+(2, 2, 1, 'Khóa 1', 'active', 3, '300000.00', NULL, '18:00:00', 24, 72, '2026-10-13', '2026-11-09', 12, 7, NULL, '2026-10-15 17:13:42', '2026-11-17 16:20:53'),
 (4, 7, 1, 'Khóa 1', 'active', 3, '410000.00', NULL, NULL, 24, 72, '2026-10-04', '2026-12-18', 28, 23, NULL, '2026-10-30 05:11:46', '2026-10-30 12:11:46'),
 (5, 8, 1, 'Khóa 1', 'active', 4, '290000.00', NULL, NULL, 24, 72, '2026-09-07', '2026-11-21', 30, 12, NULL, '2026-10-30 05:11:46', '2026-10-30 12:11:46'),
 (6, 9, 1, 'Khóa 1', 'closed', 10, '340000.00', NULL, NULL, 24, 72, '2026-08-14', '2026-10-08', 15, 0, '2026-10-08 20:00:00', '2026-08-14 08:00:00', '2026-10-30 12:11:46'),
@@ -3002,14 +3162,14 @@ INSERT INTO `db_lms_course_cycles` (`id`, `class_id`, `cycle_no`, `name`, `statu
 (35, 30, 2, 'Khóa 2', 'active', 11, '410000.00', NULL, NULL, 24, 72, '2026-10-09', '2026-12-08', 28, 21, NULL, '2026-10-30 05:11:46', '2026-10-30 12:11:46'),
 (36, 31, 1, 'Khóa 1', 'active', 10, '550000.00', '45.00', '12:00:00', 0, 72, '2026-10-30', NULL, 24, 24, NULL, '2026-10-30 14:50:26', '2026-10-30 14:50:26'),
 (37, 33, 1, 'Khóa 1', 'active', 10, '350000.00', '40.00', '12:00:00', 24, 72, '2026-10-30', NULL, 30, 30, NULL, '2026-10-30 14:51:04', '2026-10-30 14:51:04'),
-(38, 3, 1, 'Khóa 1', 'active', 4, '350000.00', '70.00', NULL, 24, 72, '2026-10-01', NULL, 24, 18, NULL, '2026-11-02 09:05:29', '2026-11-02 09:05:29'),
+(38, 3, 1, 'Khóa 1', 'active', 4, '350000.00', '70.00', NULL, 24, 72, '2026-10-01', '2026-12-23', 24, 18, NULL, '2026-11-02 09:05:29', '2026-11-17 16:20:53'),
 (39, 34, 1, 'Khóa 1', 'active', 2, '300000.00', NULL, '12:00:00', 24, 72, '2026-10-19', '2026-12-12', 16, 16, NULL, '2026-11-02 09:17:15', '2026-11-11 09:36:17'),
 (40, 35, 1, 'Khóa 1', 'completed', 2, '320000.00', NULL, '12:00:00', 24, 72, '2026-10-21', '2026-12-13', 16, 16, '2026-11-11 02:57:29', '2026-11-02 09:17:15', '2026-11-11 09:57:29'),
 (41, 36, 1, 'Khóa 1', 'active', 3, '280000.00', NULL, '18:00:00', 24, 72, '2026-10-20', '2026-12-24', 20, 20, NULL, '2026-11-02 09:17:15', '2026-11-11 09:36:17'),
 (42, 37, 1, 'Khóa 1', 'active', 3, '250000.00', NULL, '18:00:00', 24, 72, '2026-10-20', '2026-11-28', 12, 12, NULL, '2026-11-02 09:17:15', '2026-11-11 09:36:17'),
 (43, 38, 1, 'Khóa 1', 'active', 4, '300000.00', NULL, '12:00:00', 24, 72, '2026-10-20', '2027-01-08', 24, 24, NULL, '2026-11-02 09:17:15', '2026-11-11 09:36:17'),
 (44, 5, 1, 'Khóa 1', 'active', 3, '450000.00', '70.00', NULL, 24, 72, '2026-10-01', '2026-12-08', 20, 0, NULL, '2026-11-03 16:29:06', '2026-11-11 09:36:17'),
-(45, 4, 1, 'Khóa 1', 'active', 2, '500000.00', '75.00', NULL, 24, 72, '2026-10-05', NULL, 16, 10, NULL, '2026-11-03 16:35:50', '2026-11-03 16:35:50'),
+(45, 4, 1, 'Khóa 1', 'active', 2, '500000.00', '75.00', '12:00:00', 24, 72, '2026-10-05', '2026-11-25', 16, 2, NULL, '2026-11-03 16:35:50', '2026-11-23 09:58:10'),
 (46, 35, 2, 'Khóa 2', 'active', 2, '320000.00', NULL, '12:00:00', 24, 72, '2026-12-16', '2027-02-21', 20, 20, NULL, '2026-11-11 09:57:29', '2026-11-11 09:57:29'),
 (47, 9, 3, 'Khóa 3', 'active', 10, '400000.00', NULL, NULL, 24, 72, '2026-10-16', '2027-01-23', 30, 30, NULL, '2026-11-11 09:59:09', '2026-11-11 09:59:09');
 
@@ -3322,8 +3482,6 @@ INSERT INTO `db_lms_cycle_schedules` (`id`, `cycle_id`, `day_of_week`, `start_ti
 (38, 38, 4, '19:00:00', '20:30:00', '2026-10-01', NULL),
 (39, 44, 3, '18:00:00', '19:30:00', '2026-10-01', NULL),
 (40, 44, 6, '18:00:00', '19:30:00', '2026-10-01', NULL),
-(41, 45, 2, '19:00:00', '20:30:00', '2026-10-05', NULL),
-(42, 45, 4, '19:00:00', '20:30:00', '2026-10-05', NULL),
 (43, 12, 4, '19:00:00', '20:30:00', '2026-09-17', NULL),
 (44, 1, 3, '17:30:00', '19:00:00', '2026-10-13', NULL),
 (45, 1, 3, '19:00:00', '20:30:00', '2026-10-13', NULL),
@@ -3357,7 +3515,9 @@ INSERT INTO `db_lms_cycle_schedules` (`id`, `cycle_id`, `day_of_week`, `start_ti
 (73, 46, 4, '18:00:00', '19:30:00', '2026-10-21', NULL),
 (74, 46, 8, '08:00:00', '09:30:00', '2026-10-21', NULL),
 (75, 47, 6, '08:00:00', '09:30:00', '2026-10-13', NULL),
-(76, 47, 7, '08:00:00', '09:30:00', '2026-10-13', NULL);
+(76, 47, 7, '08:00:00', '09:30:00', '2026-10-13', NULL),
+(101, 45, 2, '19:00:00', '20:30:00', '2026-10-05', NULL),
+(102, 45, 4, '19:00:00', '20:30:00', '2026-10-05', NULL);
 
 -- --------------------------------------------------------
 
@@ -3383,7 +3543,8 @@ INSERT INTO `db_lms_cycle_session_completions` (`session_id`, `cycle_id`, `compl
 (6, 2, '2026-10-15 17:13:42'),
 (7, 2, '2026-10-16 09:31:00'),
 (8, 2, '2026-10-20 08:31:01'),
-(9, 2, '2026-10-22 08:31:00');
+(9, 2, '2026-10-22 08:31:00'),
+(231, 45, '2026-11-19 13:14:43');
 
 -- --------------------------------------------------------
 
@@ -3528,7 +3689,9 @@ INSERT INTO `db_lms_cycle_student_topics` (`id`, `cycle_id`, `student_id`, `topi
 (103, 46, 8, 30, 'unlocked', '2026-11-03 06:35:07', NULL, 'seed demo group'),
 (104, 46, 8, 31, 'locked', NULL, NULL, NULL),
 (105, 46, 9, 30, 'unlocked', '2026-11-03 06:35:07', NULL, 'seed demo group'),
-(106, 46, 9, 31, 'locked', NULL, NULL, NULL);
+(106, 46, 9, 31, 'locked', NULL, NULL, NULL),
+(107, 45, 6, 17, 'locked', NULL, NULL, NULL),
+(108, 45, 6, 33, 'locked', NULL, NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -3584,7 +3747,9 @@ INSERT INTO `db_lms_cycle_topics` (`id`, `cycle_id`, `topic_id`, `order_index`, 
 (45, 1, 35, 3, 2, 1, 1),
 (46, 46, 30, 0, 2, 1, 1),
 (47, 46, 31, 1, 2, 1, 1),
-(48, 47, 3, 0, NULL, 0, 0);
+(48, 47, 3, 0, NULL, 0, 0),
+(73, 45, 17, 0, NULL, 0, 0),
+(74, 45, 33, 1, 2, 1, 1);
 
 -- --------------------------------------------------------
 
@@ -3681,7 +3846,10 @@ INSERT INTO `db_lms_modules` (`id`, `parent`, `name`, `alias`, `portal`, `icon`,
 (28, 0, 'Thông báo', 'lms-thong-bao', 'student', 'fa-solid fa-bell', 99, 0),
 (29, 0, 'Nhật ký hệ thống', 'lms-audit-log', 'admin', 'fa-solid fa-clipboard-list', 15, 1),
 (30, 0, 'Nhận xét theo tháng', 'lms-nhan-xet-thang', 'teacher', 'fa-solid fa-comment-dots', 8, 1),
-(31, 0, 'Tài khoản giáo viên', 'lms-tai-khoan', 'teacher', 'fa-solid fa-user-tie', 2, 1);
+(31, 0, 'Tài khoản giáo viên', 'lms-tai-khoan', 'teacher', 'fa-solid fa-user-tie', 2, 1),
+(32, 0, 'Trò chuyện', 'lms-chat', 'admin', 'fa-solid fa-comments', 99, 0),
+(33, 0, 'Trò chuyện', 'lms-chat', 'teacher', 'fa-solid fa-comments', 99, 0),
+(34, 0, 'Trò chuyện', 'lms-chat', 'student', 'fa-solid fa-comments', 99, 0);
 
 -- --------------------------------------------------------
 
@@ -3756,15 +3924,15 @@ CREATE TABLE `db_lms_notifications` (
 --
 
 INSERT INTO `db_lms_notifications` (`id`, `user_id`, `type`, `title`, `message`, `link_url`, `is_read`, `read_at`, `created_at`) VALUES
-(1, 1, 'system', 'Hệ thống sẵn sàng', 'Dữ liệu mẫu Phase 0.6 đã được seed thành công.', NULL, 0, NULL, '2026-10-13 17:35:10'),
-(2, 2, 'session_reminder', 'Nhắc lịch dạy', 'Bạn có buổi dạy sắp tới. Vui lòng chuẩn bị giáo án.', NULL, 0, NULL, '2026-10-13 17:35:10'),
+(1, 1, 'system', 'Hệ thống sẵn sàng', 'Dữ liệu mẫu Phase 0.6 đã được seed thành công.', NULL, 1, '2026-11-19 08:14:51', '2026-10-13 17:35:10'),
+(2, 2, 'session_reminder', 'Nhắc lịch dạy', 'Bạn có buổi dạy sắp tới. Vui lòng chuẩn bị giáo án.', NULL, 1, '2026-11-19 08:10:36', '2026-10-13 17:35:10'),
 (3, 3, 'session_reminder', 'Nhắc lịch dạy', 'Bạn có buổi dạy sắp tới. Vui lòng chuẩn bị giáo án.', NULL, 0, NULL, '2026-10-13 17:35:10'),
 (12, 5, 'homework_assigned', 'Toán 1-1 - Duy Kiên 1117', 'Giáo viên đã giao BTVN cho buổi học 22/10/2026', '/lms/student/lms-lich-hoc/buoi?id=4', 0, NULL, '2026-11-03 08:50:18'),
 (13, 5, 'homework_graded', 'Toán 1-1 - Duy Kiên 1117', 'Giáo viên đã chấm BTVN cho buổi học 03/11/2026', '/lms/student/lms-lich-hoc/buoi?id=14', 0, NULL, '2026-11-03 08:49:18'),
 (14, 5, 'test_available', 'Toán 1-1 - Duy Kiên 1117', 'Đã có bài test chuyên đề How to calculate', '/lms/student/lms-khoa-hoc/lop?class_id=1', 0, NULL, '2026-11-03 08:48:18'),
-(15, 6, 'homework_assigned', 'Tiếng Anh Chuyên THCS 9A', 'Giáo viên đã giao BTVN cho buổi học 03/11/2026', '/lms/student/lms-khoa-hoc/lop?class_id=3', 0, NULL, '2026-11-03 08:50:18'),
-(16, 6, 'homework_graded', 'Tiếng Anh Chuyên THCS 9A', 'Giáo viên đã chấm BTVN cho buổi học 03/11/2026', '/lms/student/lms-khoa-hoc/lop?class_id=3', 0, NULL, '2026-11-03 08:49:18'),
-(17, 6, 'test_available', 'Tiếng Anh Chuyên THCS 9A', 'Đã có bài test chuyên đề Reading Part 1', '/lms/student/lms-khoa-hoc/lop?class_id=3', 0, NULL, '2026-11-03 08:48:18'),
+(15, 6, 'homework_assigned', 'Tiếng Anh Chuyên THCS 9A', 'Giáo viên đã giao BTVN cho buổi học 03/11/2026', '/lms/student/lms-khoa-hoc/lop?class_id=3', 1, '2026-11-19 08:10:22', '2026-11-03 08:50:18'),
+(16, 6, 'homework_graded', 'Tiếng Anh Chuyên THCS 9A', 'Giáo viên đã chấm BTVN cho buổi học 03/11/2026', '/lms/student/lms-khoa-hoc/lop?class_id=3', 1, '2026-11-19 08:10:22', '2026-11-03 08:49:18'),
+(17, 6, 'test_available', 'Tiếng Anh Chuyên THCS 9A', 'Đã có bài test chuyên đề Reading Part 1', '/lms/student/lms-khoa-hoc/lop?class_id=3', 1, '2026-11-19 08:10:22', '2026-11-03 08:48:18'),
 (18, 7, 'homework_assigned', 'Toán Nhóm - Lớp 9-12', 'Giáo viên đã giao BTVN cho buổi học 23/10/2026', '/lms/student/lms-lich-hoc/buoi?id=10', 0, NULL, '2026-11-03 08:50:18'),
 (19, 7, 'homework_graded', 'Toán Nhóm - Lớp 9-12', 'Giáo viên đã chấm BTVN cho buổi học 21/10/2026', '/lms/student/lms-lich-hoc/buoi?id=9', 0, NULL, '2026-11-03 08:49:18'),
 (20, 7, 'test_available', 'Toán Nhóm - Lớp 9-12', 'Đã có bài test chuyên đề Ratio', '/lms/student/lms-khoa-hoc/lop?class_id=2', 0, NULL, '2026-11-03 08:48:18'),
@@ -3775,7 +3943,9 @@ INSERT INTO `db_lms_notifications` (`id`, `user_id`, `type`, `title`, `message`,
 (25, 9, 'homework_graded', 'Tiếng Anh Nhóm 8 - Giao tiếp', 'Giáo viên đã chấm BTVN cho buổi học 04/11/2026', '/lms/student/lms-lich-hoc/buoi?id=161', 0, NULL, '2026-11-03 08:49:18'),
 (26, 9, 'test_available', 'Tiếng Anh Nhóm 8 - Giao tiếp', 'Đã có bài test chuyên đề Reading Part 1', '/lms/student/lms-khoa-hoc/lop?class_id=35', 0, NULL, '2026-11-03 08:48:18'),
 (27, 5, 'test_minitest', 'Mở bài Minitest: Model Intermediate 2', 'Admin đã mở bài Minitest chuyên đề \"Model Intermediate 2\" tại lớp CLS11-DCA77D. Hãy vào nộp bài trước hạn!', '/lms/student/lms-khoa-hoc/chuyen-de?class_id=1&topic_id=34#section-minitest', 0, NULL, '2026-11-12 08:55:24'),
-(28, 2, 'test_minitest', 'Đã mở Minitest: Model Intermediate 2', 'Admin đã mở bài Minitest chuyên đề \"Model Intermediate 2\" cho ST001 - Phạm Duy Kiên (Lớp CLS11-DCA77D).', '/lms/teacher/lms-hoc-vien-cua-toi/chi-tiet?class_id=1&student_id=5', 0, NULL, '2026-11-12 08:55:24');
+(28, 2, 'test_minitest', 'Đã mở Minitest: Model Intermediate 2', 'Admin đã mở bài Minitest chuyên đề \"Model Intermediate 2\" cho ST001 - Phạm Duy Kiên (Lớp CLS11-DCA77D).', '/lms/teacher/lms-hoc-vien-cua-toi/chi-tiet?class_id=1&student_id=5', 1, '2026-11-19 08:10:36', '2026-11-12 08:55:24'),
+(29, 6, 'homework_assigned', 'Bài tập về nhà mới: CLS-IEL01 - Buổi 18/11', 'Giáo viên đã giao bài tập về nhà. Hạn nộp: 13:14 20/11/2026.', '/lms/student/lms-lich-hoc/buoi?id=231', 1, '2026-11-19 08:10:22', '2026-11-19 14:37:26'),
+(30, 2, 'homework_submitted', 'Học viên nộp BTVN: CLS-IEL01 - Nguyễn Hoàng Mai', 'Học viên Nguyễn Hoàng Mai đã nộp bài tập về nhà buổi học ngày 18/11/2026.', '/lms/teacher/lms-lich-day/buoi?id=231', 1, '2026-11-19 08:10:36', '2026-11-19 14:38:33');
 
 -- --------------------------------------------------------
 
@@ -3960,7 +4130,10 @@ INSERT INTO `db_lms_role_permissions` (`id`, `id_module`, `role`, `can_view`, `c
 (32, 27, 'teacher', 1, 0, 0),
 (33, 29, 'admin', 1, 0, 0),
 (34, 30, 'teacher', 1, 1, 0),
-(35, 31, 'teacher', 1, 1, 0);
+(35, 31, 'teacher', 1, 1, 0),
+(36, 32, 'admin', 1, 1, 0),
+(37, 34, 'student', 1, 1, 0),
+(38, 33, 'teacher', 1, 1, 0);
 
 -- --------------------------------------------------------
 
@@ -4044,13 +4217,13 @@ INSERT INTO `db_lms_schedules` (`id`, `class_id`, `day_of_week`, `start_time`, `
 (70, 3, 4, '19:00:00', '20:30:00', '2026-10-01', NULL, '2026-11-04 16:19:30', '2026-11-04 16:19:30'),
 (71, 5, 3, '18:00:00', '19:30:00', '2026-10-01', NULL, '2026-11-04 16:19:30', '2026-11-04 16:19:30'),
 (72, 5, 6, '18:00:00', '19:30:00', '2026-10-01', NULL, '2026-11-04 16:19:30', '2026-11-04 16:19:30'),
-(73, 4, 2, '19:00:00', '20:30:00', '2026-10-05', NULL, '2026-11-04 16:38:22', '2026-11-04 16:38:22'),
-(74, 4, 4, '19:00:00', '20:30:00', '2026-10-05', NULL, '2026-11-04 16:38:22', '2026-11-04 16:38:22'),
 (76, 13, 4, '19:00:00', '20:30:00', '2026-09-17', NULL, '2026-11-05 14:05:41', '2026-11-05 14:05:41'),
 (77, 1, 3, '17:30:00', '19:00:00', '2026-10-13', NULL, '2026-11-05 14:50:50', '2026-11-05 14:50:50'),
 (78, 1, 3, '19:00:00', '20:30:00', '2026-10-13', NULL, '2026-11-05 14:50:50', '2026-11-05 14:50:50'),
 (79, 1, 5, '17:30:00', '19:00:00', '2026-10-13', NULL, '2026-11-05 14:50:50', '2026-11-05 14:50:50'),
-(80, 1, 5, '19:00:00', '20:30:00', '2026-10-13', NULL, '2026-11-05 14:50:50', '2026-11-05 14:50:50');
+(80, 1, 5, '19:00:00', '20:30:00', '2026-10-13', NULL, '2026-11-05 14:50:50', '2026-11-05 14:50:50'),
+(105, 4, 2, '19:00:00', '20:30:00', '2026-10-05', NULL, '2026-11-23 09:58:10', '2026-11-23 09:58:10'),
+(106, 4, 4, '19:00:00', '20:30:00', '2026-10-05', NULL, '2026-11-23 09:58:10', '2026-11-23 09:58:10');
 
 -- --------------------------------------------------------
 
@@ -4256,7 +4429,7 @@ INSERT INTO `db_lms_sessions` (`id`, `class_id`, `cycle_id`, `teacher_id`, `topi
 (201, 1, 1, 2, NULL, NULL, '2026-11-10', '19:00:00', '20:30:00', '400000.00', '48.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-05 14:50:50', '2026-11-09 13:45:25'),
 (202, 1, 1, 2, NULL, NULL, '2026-11-12', '17:30:00', '19:00:00', '400000.00', '48.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-05 14:50:50', '2026-11-09 13:45:25'),
 (203, 1, 1, 2, NULL, NULL, '2026-11-12', '19:00:00', '20:30:00', '400000.00', '48.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-05 14:50:50', '2026-11-09 13:45:25'),
-(204, 1, 1, 2, NULL, NULL, '2026-11-17', '17:30:00', '19:00:00', '400000.00', '48.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-05 14:50:50', '2026-11-09 13:45:25'),
+(204, 1, 1, 2, 25, '[25]', '2026-11-17', '17:30:00', '19:00:00', '400000.00', '48.00', 'Nội dung buổi học: Đã ôn tập lý thuyết How to calculate, luyện tập tính toán nhanh và giải bài tập thực tế. Học sinh tiếp thu bài tốt và làm đúng 9/10 câu hỏi kiểm tra nhanh.', 'Bài tập về nhà: Làm các bài tập từ câu 1 đến câu 5 trong phiếu bài tập số 3. Chụp ảnh bài giải chi tiết và nộp lên hệ thống trước hạn.', '2026-11-21 23:59:59', NULL, 'finished', 1, '2026-11-18 16:45:00', '2026-11-05 14:50:50', '2026-11-23 08:52:30'),
 (205, 1, 1, 2, NULL, NULL, '2026-11-17', '19:00:00', '20:30:00', '400000.00', '48.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-05 14:50:50', '2026-11-09 13:45:25'),
 (206, 1, 1, 2, NULL, NULL, '2026-11-19', '17:30:00', '19:00:00', '400000.00', '48.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-05 14:50:50', '2026-11-09 13:45:25'),
 (207, 1, 1, 2, NULL, NULL, '2026-11-19', '19:00:00', '20:30:00', '400000.00', '48.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-05 14:50:50', '2026-11-09 13:45:25'),
@@ -4280,7 +4453,17 @@ INSERT INTO `db_lms_sessions` (`id`, `class_id`, `cycle_id`, `teacher_id`, `topi
 (225, 9, 47, 10, NULL, NULL, '2026-11-27', '08:00:00', '09:30:00', '400000.00', '45.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-11 09:59:09', '2026-11-11 09:59:09'),
 (226, 9, 47, 10, NULL, NULL, '2026-11-28', '08:00:00', '09:30:00', '400000.00', '45.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-11 09:59:09', '2026-11-11 09:59:09'),
 (227, 9, 47, 10, NULL, NULL, '2026-12-04', '08:00:00', '09:30:00', '400000.00', '45.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-11 09:59:09', '2026-11-11 09:59:09'),
-(228, 9, 47, 10, NULL, NULL, '2026-12-05', '08:00:00', '09:30:00', '400000.00', '45.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-11 09:59:09', '2026-11-11 09:59:09');
+(228, 9, 47, 10, NULL, NULL, '2026-12-05', '08:00:00', '09:30:00', '400000.00', '45.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-11 09:59:09', '2026-11-11 09:59:09'),
+(229, 4, 45, 2, NULL, NULL, '2026-11-17', '19:00:00', '20:30:00', '500000.00', '75.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-17 09:10:10', '2026-11-17 17:19:24'),
+(230, 4, 45, 2, NULL, NULL, '2026-11-16', '19:00:00', '20:30:00', '500000.00', '75.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-17 17:16:03', '2026-11-17 17:16:03'),
+(231, 4, 45, 2, 33, '[33]', '2026-11-18', '19:00:00', '20:30:00', '500000.00', '75.00', NULL, 'Làm bài 22', '2026-11-20 13:14:00', '[\"hw\\/202611\\/d040f80b62dd21c8.pdf\",\"hw\\/202611\\/b5ef18ffeeaae67c.pdf\"]', 'finished', 0, '2026-11-19 07:37:26', '2026-11-17 17:16:03', '2026-11-19 14:37:26'),
+(246, 4, 45, 2, 17, '[17]', '2026-11-18', '21:00:00', '22:30:00', '500000.00', '75.00', NULL, NULL, NULL, NULL, 'finished', 0, NULL, '2026-11-19 04:45:39', '2026-11-19 04:45:39'),
+(313, 4, 45, 2, NULL, NULL, '2026-11-23', '19:00:00', '20:30:00', '500000.00', '75.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-23 09:58:10', '2026-11-23 09:58:10'),
+(314, 4, 45, 2, NULL, NULL, '2026-11-25', '19:00:00', '20:30:00', '500000.00', '75.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-23 09:58:10', '2026-11-23 09:58:10'),
+(315, 4, 45, 2, NULL, NULL, '2026-11-30', '19:00:00', '20:30:00', '500000.00', '75.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-23 09:58:10', '2026-11-23 09:58:10'),
+(316, 4, 45, 2, NULL, NULL, '2026-12-02', '19:00:00', '20:30:00', '500000.00', '75.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-23 09:58:10', '2026-11-23 09:58:10'),
+(317, 4, 45, 2, NULL, NULL, '2026-12-07', '19:00:00', '20:30:00', '500000.00', '75.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-23 09:58:10', '2026-11-23 09:58:10'),
+(318, 4, 45, 2, NULL, NULL, '2026-12-09', '19:00:00', '20:30:00', '500000.00', '75.00', NULL, NULL, NULL, NULL, 'upcoming', 0, NULL, '2026-11-23 09:58:10', '2026-11-23 09:58:10');
 
 -- --------------------------------------------------------
 
@@ -4542,7 +4725,17 @@ INSERT INTO `db_lms_session_students` (`id`, `session_id`, `student_id`, `hw_sub
 (305, 44, 6, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-06 11:54:40', '2026-11-06 11:54:40'),
 (306, 46, 5, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-06 11:54:40', '2026-11-06 11:54:40'),
 (307, 50, 5, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-06 11:54:40', '2026-11-06 11:54:40'),
-(308, 64, 7, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-06 11:54:40', '2026-11-06 11:54:40');
+(308, 64, 7, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-06 11:54:40', '2026-11-06 11:54:40'),
+(309, 229, 6, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-17 16:10:10', '2026-11-17 16:10:10'),
+(310, 230, 6, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-17 17:16:12', '2026-11-17 17:16:12'),
+(311, 231, 6, '[\"hw\\/202611\\/d47f11fa8f34f7c3.pdf\"]', '2026-11-19 07:38:33', 'submitted_on_time', NULL, NULL, NULL, 0, NULL, NULL, 'submitted', '2026-11-17 17:16:12', '2026-11-19 14:38:33'),
+(326, 246, 6, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-19 11:45:39', '2026-11-19 11:45:39'),
+(393, 313, 6, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-23 09:58:10', '2026-11-23 09:58:10'),
+(394, 314, 6, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-23 09:58:10', '2026-11-23 09:58:10'),
+(395, 315, 6, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-23 09:58:10', '2026-11-23 09:58:10'),
+(396, 316, 6, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-23 09:58:10', '2026-11-23 09:58:10'),
+(397, 317, 6, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-23 09:58:10', '2026-11-23 09:58:10'),
+(398, 318, 6, NULL, NULL, 'not_submitted', NULL, NULL, NULL, 0, NULL, NULL, 'not_submitted', '2026-11-23 09:58:10', '2026-11-23 09:58:10');
 
 -- --------------------------------------------------------
 
@@ -5028,7 +5221,9 @@ INSERT INTO `db_lms_transactions` (`id`, `teacher_id`, `session_id`, `amount`, `
 (97, 2, 193, '192000.00', 'salary_session', 'Lương buổi 2026-10-29', NULL, '2026-10-29', '2026-10', 'paid', '2026-11-09 08:26:29', 14, 1, 'Thanh toán phiên PAY-202611-0014', NULL, NULL, '2026-11-09 14:39:37', '2026-11-09 15:26:29'),
 (98, 2, 14, '192000.00', 'salary_session', 'Lương buổi 2026-11-03', NULL, '2026-11-03', '2026-11', 'paid', '2026-11-09 08:26:29', 14, 1, 'Thanh toán phiên PAY-202611-0014', NULL, NULL, '2026-11-09 14:39:37', '2026-11-09 15:26:29'),
 (99, 2, 194, '192000.00', 'salary_session', 'Lương buổi 2026-11-03', NULL, '2026-11-03', '2026-11', 'paid', '2026-11-09 08:26:29', 14, 1, 'Thanh toán phiên PAY-202611-0014', NULL, NULL, '2026-11-09 14:39:37', '2026-11-09 15:26:29'),
-(125, 2, NULL, '100000.00', 'bonus', 'Thưởng nóng tháng 11', NULL, '2026-11-09', '2026-11', 'paid', '2026-11-09 08:26:29', 14, 1, 'Thanh toán phiên PAY-202611-0014', 'ADJ-1794212764885-qqdczswt_2', 1, '2026-11-09 15:26:04', '2026-11-09 15:26:29');
+(125, 2, NULL, '100000.00', 'bonus', 'Thưởng nóng tháng 11', NULL, '2026-11-09', '2026-11', 'paid', '2026-11-09 08:26:29', 14, 1, 'Thanh toán phiên PAY-202611-0014', 'ADJ-1794212764885-qqdczswt_2', 1, '2026-11-09 15:26:04', '2026-11-09 15:26:29'),
+(126, 2, 246, '375000.00', 'salary_session', 'Lương buổi 2026-11-18', NULL, '2026-11-18', '2026-11', 'draft', NULL, NULL, NULL, NULL, NULL, NULL, '2026-11-19 16:15:08', '2026-11-19 16:15:08'),
+(127, 2, 204, '192000.00', 'salary_session', 'Lương buổi 2026-11-17', NULL, '2026-11-17', '2026-11', 'draft', NULL, NULL, NULL, NULL, NULL, NULL, '2026-11-23 13:04:12', '2026-11-23 13:04:12');
 
 -- --------------------------------------------------------
 
@@ -5061,12 +5256,12 @@ CREATE TABLE `db_lms_users` (
 --
 
 INSERT INTO `db_lms_users` (`id`, `username`, `password`, `email`, `phone`, `role`, `status`, `last_login_at`, `last_login_ip`, `remember_token`, `remember_token_expires_at`, `failed_login_count`, `locked_until`, `password_changed_at`, `must_change_password`, `created_at`, `updated_at`) VALUES
-(1, 'admin', '$2y$10$39KsPnCEaog6Grj25ButDu.987oS4RYuFtCepZTsXvueKeNXgSgia', NULL, NULL, 'admin', 'active', '2026-11-12 06:18:13', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-12 13:18:13'),
-(2, 'gv01', '$2y$10$KnkIEYVnLZJbKpKPbPEFPO46v4bL1SVp4rWTg0.djkqD6XxwuHtmG', 'an.te001@masterstudy.vn', '0901234567', 'teacher', 'active', '2026-11-12 01:57:02', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-12 08:57:02'),
+(1, 'admin', '$2y$10$39KsPnCEaog6Grj25ButDu.987oS4RYuFtCepZTsXvueKeNXgSgia', NULL, NULL, 'admin', 'active', '2026-11-23 02:31:07', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-23 09:31:07'),
+(2, 'gv01', '$2y$10$ICrccpJ4mw23WJA14lhPZ..FAamxjqNzAVHv5Ye9fJvL.007nneK.', 'an.te001@masterstudy.vn', '0901234567', 'teacher', 'active', '2026-11-23 02:29:38', NULL, '0bbb7ae82899f44d1eebc0ad98404f33308235ea53700b0c41a06ef1c0047fd4', '2026-12-25 03:46:42', 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-25 10:46:42'),
 (3, 'gv02', '$2y$10$kIzh1fA6lLzPAIdKQgAOHOWKuq0U8K0JbTjBUK.49kaQRYnQ6oM9e', 'binh.te002@masterstudy.vn', '0912345678', 'teacher', 'active', '2026-11-04 17:39:32', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-05 00:39:32'),
 (4, 'gv03', '$2y$10$DYaFqerMFPgy39MfEe9cyekOgZSGwWYiEYw.yLnBU8i/qT57T/M1W', 'cuong.te003@masterstudy.vn', '0923456789', 'teacher', 'active', '2026-11-03 04:58:00', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-05 00:11:23'),
-(5, 'hv01', '$2y$10$0.WwrzJDIuIq0JgcibpHG.ZfZ2ltpnp3ekCsZSpQEaIbLjoctnMgq', 'hv01@demo.local', NULL, 'student', 'active', '2026-11-11 09:33:24', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-11 16:33:24'),
-(6, 'hv02', '$2y$10$Cs/50Xs6pXzObbUc6xOx5e1afiXknxJNfkVTpnlpZebonbjVDnRBa', 'hv02@demo.local', NULL, 'student', 'active', '2026-11-04 16:12:55', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-05 00:11:23'),
+(5, 'hv01', '$2y$10$0.WwrzJDIuIq0JgcibpHG.ZfZ2ltpnp3ekCsZSpQEaIbLjoctnMgq', 'hv01@demo.local', NULL, 'student', 'active', '2026-11-20 02:39:49', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-20 09:39:49'),
+(6, 'hv02', '$2y$10$Cs/50Xs6pXzObbUc6xOx5e1afiXknxJNfkVTpnlpZebonbjVDnRBa', 'hv02@demo.local', NULL, 'student', 'active', '2026-11-19 09:05:58', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-19 16:05:58'),
 (7, 'hv03', '$2y$10$vHAL.SnwZgeQTxQOncgvQuZF717Y/qHy/wd5rc6q6c/3F3uAanP/u', 'hv03@demo.local', NULL, 'student', 'active', '2026-10-15 02:45:31', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-05 00:11:23'),
 (8, 'hv04', '$2y$10$Y.nS1S.D5k9j7t2sSvOwue7OpEzpzlCsYfPWuZuc3r8snEPhTETO2', 'hv04@demo.local', NULL, 'student', 'active', '2026-10-15 02:45:31', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-05 00:11:23'),
 (9, 'hv05', '$2y$10$Nns7Rrm2Y5/D6axukYWV8.04YnKasYc4S9X85TpHD/vyCaHOi9Yfa', 'hv05@demo.local', '0900000005', 'student', 'active', '2026-11-03 09:07:16', NULL, NULL, NULL, 0, NULL, NULL, 0, '2026-10-13 17:35:09', '2026-11-05 00:11:24'),
@@ -5127,7 +5322,8 @@ INSERT INTO `db_lms_violations` (`id`, `teacher_id`, `class_id`, `session_id`, `
 (4, 2, 1, 2, 1, 'late_lesson_summary', NULL, 1, '2026-10-16', NULL, '2026-10-16 12:01:00'),
 (5, 3, 2, 7, 1, 'late_lesson_summary', NULL, 1, '2026-10-17', NULL, '2026-10-19 08:31:01'),
 (6, 3, 2, 8, 1, 'late_lesson_summary', NULL, 1, '2026-10-20', NULL, '2026-10-21 08:31:01'),
-(7, 2, 1, 3, 1, 'late_lesson_summary', NULL, 1, '2026-10-21', NULL, '2026-10-21 12:01:00');
+(7, 2, 1, 3, 1, 'late_lesson_summary', NULL, 1, '2026-10-21', NULL, '2026-10-21 12:01:00'),
+(8, 2, 1, 204, 1, 'late_lesson_summary', 'Giáo viên cập nhật tóm tắt bài học trễ hạn (sau 12:00 trưa ngày kế tiếp)', 1, '2026-11-18', NULL, '2026-11-18 16:45:00');
 
 -- --------------------------------------------------------
 
@@ -17989,6 +18185,32 @@ ALTER TABLE `db_lms_audit_logs`
   ADD KEY `idx_audit_action_date` (`action`,`created_at`);
 
 --
+-- Indexes for table `db_lms_chat_messages`
+--
+ALTER TABLE `db_lms_chat_messages`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_chat_client_msg` (`sender_id`,`client_msg_id`),
+  ADD KEY `idx_chat_msg_room_id` (`room_id`,`id`),
+  ADD KEY `idx_chat_msg_sender` (`sender_id`,`created_at`);
+
+--
+-- Indexes for table `db_lms_chat_participants`
+--
+ALTER TABLE `db_lms_chat_participants`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_chat_room_user` (`room_id`,`user_id`),
+  ADD KEY `idx_chat_part_user` (`user_id`,`last_read_message_id`);
+
+--
+-- Indexes for table `db_lms_chat_rooms`
+--
+ALTER TABLE `db_lms_chat_rooms`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_chat_room_key` (`room_key`),
+  ADD KEY `idx_chat_room_last` (`last_message_at`),
+  ADD KEY `idx_chat_room_class` (`class_id`);
+
+--
 -- Indexes for table `db_lms_classes`
 --
 ALTER TABLE `db_lms_classes`
@@ -18682,31 +18904,49 @@ ALTER TABLE `db_lienhe`
 -- AUTO_INCREMENT for table `db_lms_audit_logs`
 --
 ALTER TABLE `db_lms_audit_logs`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=216;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=235;
+
+--
+-- AUTO_INCREMENT for table `db_lms_chat_messages`
+--
+ALTER TABLE `db_lms_chat_messages`
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
+
+--
+-- AUTO_INCREMENT for table `db_lms_chat_participants`
+--
+ALTER TABLE `db_lms_chat_participants`
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=44;
+
+--
+-- AUTO_INCREMENT for table `db_lms_chat_rooms`
+--
+ALTER TABLE `db_lms_chat_rooms`
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=37;
 
 --
 -- AUTO_INCREMENT for table `db_lms_classes`
 --
 ALTER TABLE `db_lms_classes`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=40;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=39;
 
 --
 -- AUTO_INCREMENT for table `db_lms_class_students`
 --
 ALTER TABLE `db_lms_class_students`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=32;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=31;
 
 --
 -- AUTO_INCREMENT for table `db_lms_class_topics`
 --
 ALTER TABLE `db_lms_class_topics`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=63;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=89;
 
 --
 -- AUTO_INCREMENT for table `db_lms_course_cycles`
 --
 ALTER TABLE `db_lms_course_cycles`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=49;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=48;
 
 --
 -- AUTO_INCREMENT for table `db_lms_cron_runs`
@@ -18718,25 +18958,25 @@ ALTER TABLE `db_lms_cron_runs`
 -- AUTO_INCREMENT for table `db_lms_cycle_schedules`
 --
 ALTER TABLE `db_lms_cycle_schedules`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=78;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=103;
 
 --
 -- AUTO_INCREMENT for table `db_lms_cycle_students`
 --
 ALTER TABLE `db_lms_cycle_students`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=33;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=32;
 
 --
 -- AUTO_INCREMENT for table `db_lms_cycle_student_topics`
 --
 ALTER TABLE `db_lms_cycle_student_topics`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=107;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=109;
 
 --
 -- AUTO_INCREMENT for table `db_lms_cycle_topics`
 --
 ALTER TABLE `db_lms_cycle_topics`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=49;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=75;
 
 --
 -- AUTO_INCREMENT for table `db_lms_library_files`
@@ -18748,7 +18988,7 @@ ALTER TABLE `db_lms_library_files`
 -- AUTO_INCREMENT for table `db_lms_modules`
 --
 ALTER TABLE `db_lms_modules`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=32;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=35;
 
 --
 -- AUTO_INCREMENT for table `db_lms_monthly_reviews`
@@ -18760,7 +19000,7 @@ ALTER TABLE `db_lms_monthly_reviews`
 -- AUTO_INCREMENT for table `db_lms_notifications`
 --
 ALTER TABLE `db_lms_notifications`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=29;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=31;
 
 --
 -- AUTO_INCREMENT for table `db_lms_password_reset_otps`
@@ -18796,31 +19036,31 @@ ALTER TABLE `db_lms_requests`
 -- AUTO_INCREMENT for table `db_lms_role_permissions`
 --
 ALTER TABLE `db_lms_role_permissions`
-  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=36;
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=39;
 
 --
 -- AUTO_INCREMENT for table `db_lms_schedules`
 --
 ALTER TABLE `db_lms_schedules`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=82;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=107;
 
 --
 -- AUTO_INCREMENT for table `db_lms_sessions`
 --
 ALTER TABLE `db_lms_sessions`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=233;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=319;
 
 --
 -- AUTO_INCREMENT for table `db_lms_session_students`
 --
 ALTER TABLE `db_lms_session_students`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=313;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=399;
 
 --
 -- AUTO_INCREMENT for table `db_lms_subjects`
 --
 ALTER TABLE `db_lms_subjects`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=15;
 
 --
 -- AUTO_INCREMENT for table `db_lms_teacher_free_slots`
@@ -18862,7 +19102,7 @@ ALTER TABLE `db_lms_topics`
 -- AUTO_INCREMENT for table `db_lms_transactions`
 --
 ALTER TABLE `db_lms_transactions`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=126;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=128;
 
 --
 -- AUTO_INCREMENT for table `db_lms_users`
@@ -18874,7 +19114,7 @@ ALTER TABLE `db_lms_users`
 -- AUTO_INCREMENT for table `db_lms_violations`
 --
 ALTER TABLE `db_lms_violations`
-  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=8;
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
 
 --
 -- AUTO_INCREMENT for table `db_lms_violation_thresholds`
@@ -19083,6 +19323,26 @@ ALTER TABLE `db_lms_admins`
 --
 ALTER TABLE `db_lms_audit_logs`
   ADD CONSTRAINT `fk_audit_actor` FOREIGN KEY (`actor_user_id`) REFERENCES `db_lms_users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+--
+-- Constraints for table `db_lms_chat_messages`
+--
+ALTER TABLE `db_lms_chat_messages`
+  ADD CONSTRAINT `fk_chat_msg_room` FOREIGN KEY (`room_id`) REFERENCES `db_lms_chat_rooms` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_chat_msg_sender` FOREIGN KEY (`sender_id`) REFERENCES `db_lms_users` (`id`) ON UPDATE CASCADE;
+
+--
+-- Constraints for table `db_lms_chat_participants`
+--
+ALTER TABLE `db_lms_chat_participants`
+  ADD CONSTRAINT `fk_chat_part_room` FOREIGN KEY (`room_id`) REFERENCES `db_lms_chat_rooms` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_chat_part_user` FOREIGN KEY (`user_id`) REFERENCES `db_lms_users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+--
+-- Constraints for table `db_lms_chat_rooms`
+--
+ALTER TABLE `db_lms_chat_rooms`
+  ADD CONSTRAINT `fk_chat_room_class` FOREIGN KEY (`class_id`) REFERENCES `db_lms_classes` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 --
 -- Constraints for table `db_lms_classes`

@@ -288,8 +288,13 @@ function lms_library_admin_download(\Lms\LibraryService $service, $alias)
 
     $fileUrl = (string) $file['file_url'];
 
-    // Nếu là liên kết ngoài (URL) -> Tăng lượt tải và Redirect trực tiếp
+    // Nếu là liên kết ngoài (URL) -> Kiểm tra domain allowlist (REMAIN-SEC-07), tăng lượt tải và Redirect
     if (preg_match('#^https?://#i', $fileUrl)) {
+        if (!\Lms\LibraryService::isAllowedExternalRedirectUrl($fileUrl)) {
+            lms_flash('error', 'Liên kết ngoài không nằm trong danh sách tên miền được phép.');
+            header('Location: ' . lms_url($alias));
+            exit;
+        }
         $service->incrementDownload($id);
         header('Location: ' . $fileUrl);
         exit;

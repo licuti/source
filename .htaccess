@@ -9,6 +9,7 @@ RewriteEngine on
 # (lms/$1.php) thì mod_dir's DirectorySlash sinh ra 301 dư cho /lms/admin (thư
 # mục thật) → nhân đôi redirect. Path tuyệt đối → internal redirect thẳng.
 RewriteRule ^lms/?$                                /lms/index.php [L]
+RewriteRule ^lms/file/?$                           /lms/file.php [QSA,L]
 RewriteRule ^lms/(admin|teacher|student)/?$        /lms/$1.php?lms_route=  [QSA,L]
 RewriteRule ^lms/(admin|teacher|student)/(.+?)/?$  /lms/$1.php?lms_route=$2   [QSA,L]
 
@@ -17,10 +18,7 @@ RewriteCond %{REQUEST_FILENAME} -s
 RewriteRule ^.*$ - [L]
 
 
-RewriteEngine on
 
-# TEMP-PROBE
-RewriteRule ^lmstest/(admin|teacher|student)/?$ /lms/$1.php?lms_route= [QSA,L]
 
 # ---------------------------------------------------------------------------
 # Chuyển hướng HTTP -> HTTPS (BẬT khi chạy production có SSL).

@@ -271,9 +271,9 @@ function lms_xep_lop_list(\Lms\MatchingService $matchSvc, \Lms\TeacherProfileSer
     $options = array(
         'subjects'       => lms_xep_lop_subject_map($d),
         'districts'      => \Lms\UserService::HCMC_DISTRICTS,
-        'genders'        => \Lms\UserService::GENDERS,
-        'statuses'       => \Lms\UserService::TEACHER_STATUSES,
-        'learning_types' => \Lms\UserService::LEARNING_TYPES,
+        'genders'        => lms_enum_options('genders'),
+        'statuses'       => lms_enum_options('teacher_statuses'),
+        'learning_types' => lms_enum_options('learning_types'),
     );
 
     $filters = array(

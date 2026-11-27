@@ -169,6 +169,13 @@ class ClassServiceTest extends LmsTestCase
         );
         $this->assertSame(10, (int) $row['total_sessions']);
         $this->assertSame(10, (int) $row['remaining_sessions']);
+
+        $cycle = $this->db->safeFetchOne(
+            'select total_sessions, remaining_sessions from db_lms_course_cycles where class_id = ? and status = ?',
+            array($classId, 'active')
+        );
+        $this->assertSame(10, (int) $cycle['total_sessions']);
+        $this->assertSame(10, (int) $cycle['remaining_sessions']);
     }
 
     public function testAdjustSessionsRejectsTotalBelowFinishedSessions()
@@ -328,6 +335,40 @@ class ClassServiceTest extends LmsTestCase
 
         $row = $this->db->safeFetchOne('select teacher_percentage from db_lms_classes where id = ?', array($classId));
         $this->assertNull($row['teacher_percentage']);
+    }
+
+    public function testUpdateClassDisablesDeadlinesCorrectly()
+    {
+        $classId = $this->svc->createClass(array(
+            'program_id'        => $this->programId,
+            'subject_id'        => $this->subjectId,
+            'teacher_id'        => $this->teacherId,
+            'class_type'        => 'one_on_one',
+            'name'              => 'Lớp test toggle',
+            'price_per_session' => 500000,
+            'student_ids'       => array($this->student1),
+            'hw_deadline_time'  => '12:00',
+            'hw_check_hours'    => 24,
+        ));
+        $this->assertGreaterThan(0, $classId);
+
+        // Update với tắt cả 2 toggle: hw_deadline_enabled = 0, hw_check_enabled = 0
+        $ok = $this->svc->updateClass($classId, array(
+            'program_id'          => $this->programId,
+            'subject_id'          => $this->subjectId,
+            'teacher_id'          => $this->teacherId,
+            'class_type'          => 'one_on_one',
+            'name'                => 'Lớp test toggle đã tắt',
+            'price_per_session'   => 500000,
+            'student_ids'         => array($this->student1),
+            'hw_deadline_enabled' => 0,
+            'hw_check_enabled'    => 0,
+        ));
+        $this->assertTrue($ok, 'Update lớp thành công');
+
+        $row = $this->db->safeFetchOne('select hw_deadline_time, hw_check_hours from db_lms_classes where id = ?', array($classId));
+        $this->assertNull($row['hw_deadline_time'], 'hw_deadline_time phải lưu NULL khi tắt toggle');
+        $this->assertSame(0, (int) $row['hw_check_hours'], 'hw_check_hours phải lưu 0 khi tắt toggle');
     }
 
     public function testBrMaxClassesRejectsSecondClass()
@@ -784,6 +825,47 @@ class ClassServiceTest extends LmsTestCase
         $this->assertArrayHasKey('system', $this->svc->errors());
     }
 
+    public function testSetClassStatusRejectsFinishedOrCancelledClass()
+    {
+        $classId = $this->svc->createClass(array(
+            'program_id'        => $this->programId,
+            'subject_id'        => $this->subjectId,
+            'teacher_id'        => $this->teacherId,
+            'class_type'        => 'one_on_one',
+            'name'              => 'Lớp đã kết thúc',
+            'price_per_session' => 500000,
+            'student_ids'       => array($this->student1),
+        ));
+        $this->db->update('db_lms_classes', array('status' => 'finished'), 'id = ?', array($classId));
+
+        $this->assertFalse($this->svc->setClassStatus($classId, 'active'));
+        $this->assertArrayHasKey('system', $this->svc->errors());
+        $row = $this->db->safeFetchOne('select status from db_lms_classes where id = ?', array($classId));
+        $this->assertSame('finished', $row['status']);
+    }
+
+    public function testCreateClassWithNewSubjectDoesNotLeaveOrphanSubjectOnFailure()
+    {
+        $before = (int) $this->db->count('db_lms_subjects', '1 = 1', array());
+
+        $classId = $this->svc->createClass(array(
+            'program_id'       => $this->programId,
+            'subject_id'       => '__new__',
+            'new_subject_name' => 'Chuyên đề mồ côi',
+            'teacher_id'       => $this->teacherId,
+            'class_type'       => 'one_on_one',
+            'name'             => 'Lớp lịch lỗi',
+            'price_per_session' => 500000,
+            // end <= start → schedule bị từ chối trong transaction
+            'schedules'        => array(array('day' => 2, 'start' => '20:00', 'end' => '19:00')),
+            'student_ids'      => array($this->student1),
+        ));
+
+        $this->assertNull($classId);
+        $this->assertSame($before, (int) $this->db->count('db_lms_subjects', '1 = 1', array()));
+        $this->assertSame(0, (int) $this->db->count('db_lms_subjects', 'name = ?', array('Chuyên đề mồ côi')));
+    }
+
     public function testGetClassReturnsSchedulesAndStudentIds()
     {
         $classId = $this->svc->createClass(array(
@@ -978,5 +1060,16 @@ class ClassServiceTest extends LmsTestCase
 
         $this->assertSame(45.0, (float) $finishedRow['teacher_percentage']);
         $this->assertSame(41.0, (float) $upcomingRow['teacher_percentage']);
+    }
+
+    public function testClassStatusesMatchesLmsEnumSingleSourceOfTruth()
+    {
+        // STATE-01: ClassService::CLASS_STATUSES phải lấy từ \LmsEnum::CLASS_STATUSES
+        $this->assertSame(\LmsEnum::CLASS_STATUSES, \Lms\ClassService::CLASS_STATUSES);
+        $this->assertArrayHasKey('arranging', \Lms\ClassService::CLASS_STATUSES);
+        $this->assertArrayHasKey('active', \Lms\ClassService::CLASS_STATUSES);
+        $this->assertArrayHasKey('paused', \Lms\ClassService::CLASS_STATUSES);
+        $this->assertArrayHasKey('finished', \Lms\ClassService::CLASS_STATUSES);
+        $this->assertArrayHasKey('cancelled', \Lms\ClassService::CLASS_STATUSES);
     }
 }

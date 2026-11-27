@@ -264,6 +264,23 @@ class LibraryServiceTest extends LmsTestCase
         $this->assertSame($this->class1, (int) $updated['class_id']);
     }
 
+    public function testIsSafeFileUrlWhitelistsSchemes()
+    {
+        $this->assertTrue(LibraryService::isSafeFileUrl('library/handbook.pdf'));
+        $this->assertTrue(LibraryService::isSafeFileUrl('https://example.com/book'));
+        $this->assertTrue(LibraryService::isSafeFileUrl('http://example.com/book'));
+        $this->assertTrue(LibraryService::isSafeFileUrl('https://drive.google.com/file/d/123'));
+        $this->assertTrue(LibraryService::isSafeFileUrl('https://masterstudy.edu.vn/slides'));
+        $this->assertFalse(LibraryService::isSafeFileUrl('https://evil-untrusted-domain.test/phish'));
+        $this->assertFalse(LibraryService::isSafeFileUrl('https://user:pass@example.com/book'));
+        $this->assertFalse(LibraryService::isSafeFileUrl('javascript:alert(1)'));
+        $this->assertFalse(LibraryService::isSafeFileUrl('JaVaScRiPt:alert(1)'));
+        $this->assertFalse(LibraryService::isSafeFileUrl('data:text/html;base64,AAAA'));
+        $this->assertFalse(LibraryService::isSafeFileUrl('//evil.example.com/x'));
+        $this->assertFalse(LibraryService::isSafeFileUrl('../../etc/passwd'));
+        $this->assertFalse(LibraryService::isSafeFileUrl(''));
+    }
+
     public function testDetectFileTypeByExtensionAndCategory()
     {
         $this->assertSame('internal', LibraryService::detectFileType('library/handbook.pdf', '[Nội bộ]'));

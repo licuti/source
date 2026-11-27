@@ -305,6 +305,8 @@ class TickServiceTest extends LmsTestCase
         $second = $this->svc->sendUpcomingSessionReminders();
         $this->assertSame(1, $second['sent']);
         $this->assertSame(2, $this->db->count('db_lms_notifications', 'type = ?', array('session_reminder')));
+        // Giáo viên chỉ nhận đúng 1 thông báo nhắc lịch dạy dù cron chạy lại cho học viên mới vào lớp
+        $this->assertSame(1, $this->db->count('db_lms_notifications', 'user_id = ? and type = ?', array($this->teacherId, 'teacher_session_reminder')));
     }
 
     public function testReminderInsertFailureRollsBackClaimAndReportsError()
@@ -387,6 +389,19 @@ class TickServiceTest extends LmsTestCase
 
         $this->assertTrue($stats['dry_run']);
         $this->assertSame(1, $stats['candidates']);
+        $this->assertSame(0, $stats['ticked']);
+        $this->assertSame(0, $this->countViolations());
+    }
+
+    public function testScanLateLessonSummarySkipsWhenClassDeadlineDisabled()
+    {
+        // Khi lớp tắt Hạn giao BTVN: hw_deadline_time = null
+        $this->db->update('db_lms_classes', array('hw_deadline_time' => null), 'id = ?', array($this->classId));
+        $this->createSession(date('Y-m-d', strtotime('-3 days')), 'finished');
+
+        $stats = $this->svc->scanLateLessonSummary();
+
+        $this->assertSame(0, $stats['candidates'], 'Bỏ qua không quét khi lớp tắt hạn giao BTVN');
         $this->assertSame(0, $stats['ticked']);
         $this->assertSame(0, $this->countViolations());
     }

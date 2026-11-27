@@ -554,7 +554,8 @@ function lms_lop_update_fixed_schedule(\Lms\ClassService $classSvc)
         lms_flash('success', 'Đã cập nhật lịch cố định và áp dụng từ ngày ' . date('d/m/Y', strtotime($effectiveFrom)) . '.');
     } catch (\Exception $e) {
         $d->rollBack();
-        lms_flash('error', $e->getMessage());
+        error_log('[LMS] update class schedule failed: ' . $e->getMessage());
+        lms_flash('error', 'Không thể cập nhật lịch cố định. Vui lòng thử lại.');
     }
 
     header('Location: ' . lms_url($alias, 'lich-hoc', array('id' => $id, 'week' => $week)));
@@ -612,9 +613,17 @@ function lms_lop_add_session(\Lms\ClassService $classSvc)
 
     $summary   = ($status === 'finished') ? 'Đã hoàn thành buổi học' : null;
     $summaryAt = ($status === 'finished') ? date('Y-m-d H:i:s') : null;
-    $hwContent = ($status === 'missing') ? null : 'Bài tập về nhà theo chuyên đề';
+    $hwContent = ($status === 'finished') ? 'Bài tập về nhà theo chuyên đề' : null;
 
     $dbStatus  = ($status === 'missing') ? 'finished' : $status;
+
+    // BASE-STATE-01: Ràng buộc trạng thái buổi học theo SSOT \LmsEnum
+    $validSessionStatuses = array_keys(\LmsEnum::get('session_statuses'));
+    if (!in_array($dbStatus, $validSessionStatuses, true)) {
+        lms_flash('error', 'Trạng thái buổi học không hợp lệ.');
+        header('Location: ' . lms_url($alias, 'lich-hoc', array('id' => $id, 'week' => $week)));
+        exit;
+    }
 
     $exist = $d->safeFetchOne(
         'select id from db_lms_sessions where class_id = ? and session_date = ? and start_time = ? limit 1',
@@ -627,7 +636,9 @@ function lms_lop_add_session(\Lms\ClassService $classSvc)
     }
 
     $sessionSvc = new \Lms\SessionService($d);
-    $feeSnap = $sessionSvc->resolveSessionFeeSnapshot($id, 0, (int) $class['teacher_id']);
+    $cycleSvc = new \Lms\CourseCycleService($d);
+    $activeCycleId = $cycleSvc->resolveActiveCycleId($id);
+    $feeSnap = $sessionSvc->resolveSessionFeeSnapshot($id, $activeCycleId, (int) $class['teacher_id']);
     $sessionPrice = isset($_POST['price_per_session']) && is_numeric($_POST['price_per_session']) && (float) $_POST['price_per_session'] >= 0
         ? (float) $_POST['price_per_session']
         : $feeSnap['price_per_session'];
@@ -637,8 +648,10 @@ function lms_lop_add_session(\Lms\ClassService $classSvc)
 
     $ok = $d->insert('db_lms_sessions', array(
         'class_id'             => $id,
+        'cycle_id'             => $activeCycleId > 0 ? $activeCycleId : null,
         'teacher_id'           => (int) $class['teacher_id'],
         'topic_id'             => $topicId,
+        'topic_ids'            => $topicId > 0 ? json_encode(array((int) $topicId)) : null,
         'session_date'         => $sessionDate,
         'start_time'           => $startTime,
         'end_time'             => $endTime,
@@ -955,14 +968,16 @@ function lms_lop_form(\Lms\ClassService $classSvc, $isEdit)
     $defaultScope = (isset($row['class_type']) && $row['class_type'] === 'group') ? 'group' : 'one_on_one';
     $scopeRule = isset($scanRules[$defaultScope]) ? $scanRules[$defaultScope] : array();
 
-    if (!isset($row['hw_deadline_time']) || (string) $row['hw_deadline_time'] === '') {
-        $row['hw_deadline_time'] = isset($scopeRule['hw_deadline_time']) ? (string) $scopeRule['hw_deadline_time'] : '12:00';
-    }
-    if (!isset($row['hw_check_hours']) || (string) $row['hw_check_hours'] === '') {
-        $row['hw_check_hours'] = isset($scopeRule['hw_check_hours']) ? (int) $scopeRule['hw_check_hours'] : ($defaultScope === 'group' ? 24 : 0);
-    }
-    if (!isset($row['test_grace_hours']) || (string) $row['test_grace_hours'] === '') {
-        $row['test_grace_hours'] = isset($scopeRule['test_grace_hours']) ? (int) $scopeRule['test_grace_hours'] : 72;
+    if (!$isEdit) {
+        if (!isset($row['hw_deadline_time']) || (string) $row['hw_deadline_time'] === '') {
+            $row['hw_deadline_time'] = isset($scopeRule['hw_deadline_time']) ? (string) $scopeRule['hw_deadline_time'] : '12:00';
+        }
+        if (!isset($row['hw_check_hours']) || (string) $row['hw_check_hours'] === '') {
+            $row['hw_check_hours'] = isset($scopeRule['hw_check_hours']) ? (int) $scopeRule['hw_check_hours'] : ($defaultScope === 'group' ? 24 : 0);
+        }
+        if (!isset($row['test_grace_hours']) || (string) $row['test_grace_hours'] === '') {
+            $row['test_grace_hours'] = isset($scopeRule['test_grace_hours']) ? (int) $scopeRule['test_grace_hours'] : 72;
+        }
     }
     if (!isset($row['topic_ids']) || !is_array($row['topic_ids'])) {
         $row['topic_ids'] = array();
@@ -1009,7 +1024,9 @@ function lms_lop_toggle_status(\Lms\ClassService $classSvc, $action)
 {
     global $alias;
 
-    $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+    lms_require_post_csrf(lms_url($alias));
+
+    $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
     $status = $action === 'tam-dung' ? 'paused' : 'active';
 
     if ($id <= 0) {
@@ -1034,7 +1051,9 @@ function lms_lop_delete(\Lms\ClassService $classSvc)
 {
     global $alias;
 
-    $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+    lms_require_post_csrf(lms_url($alias));
+
+    $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
     if ($id <= 0) {
         lms_flash('error', 'Thiếu ID lớp học.');
         header('Location: ' . lms_url($alias));
@@ -1114,22 +1133,32 @@ function lms_lop_ajax_list_classes(LmsDb $d)
         $params
     );
 
+    $studentsByClass = array();
+    $pageClassIds = array_values(array_filter(array_map('intval', array_column($classes, 'id'))));
+    if (!empty($pageClassIds)) {
+        $ph = implode(',', array_fill(0, count($pageClassIds), '?'));
+        $stuRows = $d->safeFetch(
+            "SELECT DISTINCT st.class_id, s.student_code, s.full_name"
+            . " FROM ("
+            . "   SELECT class_id, student_id FROM db_lms_class_students WHERE class_id IN ({$ph}) AND status = 'active'"
+            . "   UNION"
+            . "   SELECT cyc.class_id, cys.student_id FROM db_lms_cycle_students cys"
+            . "     JOIN db_lms_course_cycles cyc ON cyc.id = cys.cycle_id"
+            . "     WHERE cyc.class_id IN ({$ph}) AND cys.status = 'active'"
+            . " ) st"
+            . " JOIN db_lms_students s ON s.user_id = st.student_id"
+            . " ORDER BY st.class_id ASC, s.student_code ASC",
+            array_merge($pageClassIds, $pageClassIds)
+        );
+        foreach ($stuRows as $sr) {
+            $studentsByClass[(int) $sr['class_id']][] = $sr;
+        }
+    }
+
     $items = array();
     foreach ($classes as $cls) {
         $cid = (int) $cls['id'];
-
-        // Lấy danh sách học viên
-        $students = $d->safeFetch(
-            "SELECT DISTINCT s.student_code, s.full_name"
-            . " FROM ("
-            . "   SELECT student_id FROM db_lms_class_students WHERE class_id = ? AND status = 'active'"
-            . "   UNION"
-            . "   SELECT cys.student_id FROM db_lms_cycle_students cys JOIN db_lms_course_cycles cyc ON cyc.id = cys.cycle_id WHERE cyc.class_id = ? AND cys.status = 'active'"
-            . " ) st"
-            . " JOIN db_lms_students s ON s.user_id = st.student_id"
-            . " ORDER BY s.student_code ASC",
-            array($cid, $cid)
-        );
+        $students = isset($studentsByClass[$cid]) ? $studentsByClass[$cid] : array();
 
         $stuLabels = array();
         foreach ($students as $stu) {
@@ -1234,30 +1263,31 @@ function lms_lop_bulk_delete_sessions(LmsDb $d, $alias)
     $d->beginTransaction();
     try {
         // Xoá bản ghi học viên của các buổi
-        $d->safeExec("DELETE FROM db_lms_session_students WHERE session_id IN ({$sesIn})", $sessionIds);
+        $delStudents = $d->safeExec("DELETE FROM db_lms_session_students WHERE session_id IN ({$sesIn})", $sessionIds);
+        if ($delStudents === false) {
+            throw new \RuntimeException('Không thể xoá danh sách học viên trong các buổi học.');
+        }
+
         // Xoá buổi học
-        $d->safeExec("DELETE FROM db_lms_sessions WHERE id IN ({$sesIn})", $sessionIds);
-
-        // Đồng bộ lại total_sessions cho các cycle bị ảnh hưởng
-        foreach ($cycleIds as $cycId) {
-            $cycCountRow = $d->safeFetchOne('SELECT count(*) as c FROM db_lms_sessions WHERE cycle_id = ?', array($cycId));
-            $cycCount = isset($cycCountRow['c']) ? (int) $cycCountRow['c'] : 0;
-            $d->safeExec('UPDATE db_lms_course_cycles SET total_sessions = ? WHERE id = ?', array($cycCount, $cycId));
+        $delSessions = $d->safeExec("DELETE FROM db_lms_sessions WHERE id IN ({$sesIn})", $sessionIds);
+        if ($delSessions === false) {
+            throw new \RuntimeException('Không thể xoá các buổi học.');
         }
 
-        // Cập nhật lại số buổi còn lại cho các lớp bị ảnh hưởng
-        foreach ($classIds as $cid) {
-            $d->safeExec(
-                "UPDATE db_lms_classes SET remaining_sessions = (SELECT count(*) FROM db_lms_sessions WHERE class_id = ? AND status = 'upcoming') WHERE id = ?",
-                array($cid, $cid)
-            );
+        // Đồng bộ lại total_sessions cho các cycle và remaining_sessions cho các class bị ảnh hưởng (BASE-PERF-04)
+        $cycleSvc = new \Lms\CourseCycleService($d);
+        $ok = $cycleSvc->syncTotalAndRemainingSessions($cycleIds, $classIds);
+        if (!$ok) {
+            throw new \RuntimeException('Không thể đồng bộ số buổi của khoá học và lớp.');
         }
+
         $d->commit();
 
         lms_flash('success', 'Đã xoá thành công ' . count($sessionIds) . ' buổi học của ' . count($classIds) . ' lớp học từ ngày ' . date('d/m/Y', strtotime($fromDate)) . ' đến ngày ' . date('d/m/Y', strtotime($toDate)) . '.');
     } catch (\Exception $e) {
         $d->rollBack();
-        lms_flash('error', 'Lỗi khi xoá buổi học: ' . $e->getMessage());
+        error_log('[LMS] delete session failed: ' . $e->getMessage());
+        lms_flash('error', 'Không thể xoá buổi học. Vui lòng thử lại.');
     }
 
     header('Location: ' . lms_url($alias));
@@ -1295,126 +1325,14 @@ function lms_lop_bulk_generate_sessions(LmsDb $d, $alias)
     }
 
     $sessionSvc = new \Lms\SessionService($d);
-    $totalCreated = 0;
-    $classesAffected = 0;
+    $res = $sessionSvc->bulkGenerateForClasses($classIds, $fromDate, $toDate);
+    $totalCreated    = (int) $res['total_created'];
+    $classesAffected = (int) $res['classes_affected'];
+    $bulkErrors      = (int) $res['errors'];
 
-    foreach ($classIds as $classId) {
-        $class = $d->safeFetchOne('SELECT id, teacher_id, status FROM db_lms_classes WHERE id = ?', array($classId));
-        if (empty($class)) {
-            continue;
-        }
-
-        $activeCycle = $d->safeFetchOne(
-            'SELECT id, teacher_id FROM db_lms_course_cycles WHERE class_id = ? AND status = "active" ORDER BY cycle_no DESC LIMIT 1',
-            array($classId)
-        );
-
-        $teacherId = !empty($activeCycle['teacher_id']) ? (int) $activeCycle['teacher_id'] : (int) ($class['teacher_id'] ?? 0);
-        $cycleId   = !empty($activeCycle['id']) ? (int) $activeCycle['id'] : 0;
-
-        if ($teacherId <= 0) {
-            continue;
-        }
-
-        // Lấy danh sách lịch cố định
-        $schedules = array();
-        if ($cycleId > 0) {
-            $schedules = $d->safeFetch(
-                'SELECT day_of_week, start_time, end_time, effective_from, effective_to'
-                . ' FROM db_lms_cycle_schedules WHERE cycle_id = ? ORDER BY day_of_week, start_time',
-                array($cycleId)
-            );
-        }
-        if (empty($schedules)) {
-            $schedules = $d->safeFetch(
-                'SELECT day_of_week, start_time, end_time, effective_from, effective_to'
-                . ' FROM db_lms_schedules WHERE class_id = ? ORDER BY day_of_week, start_time',
-                array($classId)
-            );
-        }
-
-        if (empty($schedules)) {
-            continue;
-        }
-
-        $feeSnap = $sessionSvc->resolveSessionFeeSnapshot($classId, $cycleId, $teacherId);
-        $createdForClass = 0;
-        $day = strtotime($fromDate);
-        $endTs = strtotime($toDate);
-
-        while ($day <= $endTs) {
-            $dateStr = date('Y-m-d', $day);
-            $dow = (int) date('N', $day) + 1; // 1=Mon -> 2=T2 ... 7=Sun -> 8=CN
-
-            foreach ($schedules as $sch) {
-                if ((int) $sch['day_of_week'] !== $dow) {
-                    continue;
-                }
-                if (!empty($sch['effective_from']) && strcmp($dateStr, (string) $sch['effective_from']) < 0) {
-                    continue;
-                }
-                if (!empty($sch['effective_to']) && strcmp($dateStr, (string) $sch['effective_to']) > 0) {
-                    continue;
-                }
-
-                // Kiểm tra xem đã tồn tại buổi học cùng ngày và giờ chưa
-                $exists = $d->safeFetchOne(
-                    'SELECT id FROM db_lms_sessions WHERE class_id = ? AND session_date = ? AND start_time = ? LIMIT 1',
-                    array($classId, $dateStr, (string) $sch['start_time'])
-                );
-                if (!empty($exists)) {
-                    continue;
-                }
-
-                try {
-                    $insertData = array(
-                        'class_id'           => $classId,
-                        'teacher_id'         => $teacherId,
-                        'session_date'       => $dateStr,
-                        'start_time'         => $sch['start_time'],
-                        'end_time'           => $sch['end_time'],
-                        'price_per_session'  => $feeSnap['price_per_session'],
-                        'teacher_percentage' => $feeSnap['teacher_percentage'],
-                        'status'             => 'upcoming',
-                    );
-                    if ($cycleId > 0) {
-                        $insertData['cycle_id'] = $cycleId;
-                    }
-                    $ok = $d->insert('db_lms_sessions', $insertData);
-                    if ($ok) {
-                        $createdForClass++;
-                    }
-                } catch (\Exception $e) {
-                    // Tránh duplicate key nếu chạy song song
-                }
-            }
-
-            $day = strtotime('+1 day', $day);
-        }
-
-        if ($createdForClass > 0) {
-            $totalCreated += $createdForClass;
-            $classesAffected++;
-
-            // Đồng bộ lại total_sessions cho cycle nếu có
-            if ($cycleId > 0) {
-                $cycCountRow = $d->safeFetchOne('SELECT count(*) as c FROM db_lms_sessions WHERE cycle_id = ?', array($cycleId));
-                $cycCount = isset($cycCountRow['c']) ? (int) $cycCountRow['c'] : 0;
-                $d->safeExec('UPDATE db_lms_course_cycles SET total_sessions = ? WHERE id = ?', array($cycCount, $cycleId));
-            }
-
-            // Cập nhật remaining_sessions của lớp
-            $d->safeExec(
-                "UPDATE db_lms_classes SET remaining_sessions = (SELECT count(*) FROM db_lms_sessions WHERE class_id = ? AND status = 'upcoming') WHERE id = ?",
-                array($classId, $classId)
-            );
-        }
-    }
-
-    // Gắn học viên cho các session mới sinh
-    if ($totalCreated > 0) {
-        $weeks = max(4, (int) ceil((strtotime($toDate) - strtotime($fromDate)) / (7 * 86400)) + 4);
-        $sessionSvc->ensureUpcomingSessionStudents($fromDate, $weeks);
+    if ($bulkErrors > 0) {
+        lms_flash('error', 'Có ' . $bulkErrors . ' buổi học không tạo được do lỗi hệ thống (đã ghi log). Đã tạo thành công ' . $totalCreated . ' buổi.');
+    } elseif ($totalCreated > 0) {
         lms_flash('success', 'Đã thêm thành công ' . $totalCreated . ' buổi học cho ' . $classesAffected . ' lớp học từ ngày ' . date('d/m/Y', strtotime($fromDate)) . ' đến ngày ' . date('d/m/Y', strtotime($toDate)) . '.');
     } else {
         lms_flash('info', 'Không có buổi học mới nào được tạo (các buổi học trong khoảng ngày này có thể đã tồn tại hoặc lớp chưa có lịch cố định khớp).');

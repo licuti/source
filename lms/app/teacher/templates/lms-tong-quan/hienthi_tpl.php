@@ -47,7 +47,7 @@ $hasNotice = !empty($summaryTask) || !empty($gradingTask) || $feeDemoted || !emp
         <?php else: ?>
             <div class="lms-ov-student-grid">
                 <?php foreach ($myStudents as $stu): ?>
-                    <a class="lms-ov-student" href="<?= e(lms_url('lms-hoc-vien-cua-toi')) ?>">
+                    <a class="lms-ov-student" href="<?= e(!empty($stu['detail_url']) ? (string) $stu['detail_url'] : lms_url('lms-hoc-vien-cua-toi')) ?>">
                         <span class="lms-ov-student-avatar">
                             <i class="fa-solid fa-user-graduate"></i>
                         </span>

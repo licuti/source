@@ -48,8 +48,10 @@ foreach ($group['topics'] as $topic) {
                                 </td>
                                 <td><?= e((string) (!empty($student['email']) ? $student['email'] : '—')) ?></td>
                                 <td class="text-center">
-                                    <button type="button" class="btn btn-sm btn-link text-muted" disabled
-                                            title="Chat với học viên đang được phát triển"
+                                    <?php $chatStudentId = isset($student['student_id']) ? (int) $student['student_id'] : (isset($student['user_id']) ? (int) $student['user_id'] : 0); ?>
+                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                            data-lms-chat-user="<?= $chatStudentId ?>"
+                                            title="Nhắn tin với <?= e((string) $student['full_name']) ?>"
                                             aria-label="Chat với <?= e((string) $student['full_name']) ?>">
                                         <i class="fa-regular fa-comment-dots"></i>
                                     </button>
@@ -155,6 +157,15 @@ foreach ($group['topics'] as $topic) {
 
                 <div class="lms-panel-body">
                     <div class="row g-3">
+                        <?php
+                        $classVisibleDateCounts = array();
+                        foreach ($group['visible_sessions'] as $item) {
+                            $dKey = (string) (isset($item['session_date']) ? $item['session_date'] : '');
+                            if ($dKey !== '') {
+                                $classVisibleDateCounts[$dKey] = isset($classVisibleDateCounts[$dKey]) ? $classVisibleDateCounts[$dKey] + 1 : 1;
+                            }
+                        }
+                        ?>
                         <?php foreach ($group['visible_sessions'] as $session): ?>
                             <?php
                             $sessionDate = (string) $session['session_date'];
@@ -197,17 +208,34 @@ foreach ($group['topics'] as $topic) {
                             }
                             $attachments = \Lms\UserService::decodeJsonArray(isset($session['hw_attached_files']) ? $session['hw_attached_files'] : array());
                             $gradingId = 'lmsGroupGrading' . (int) $session['id'];
-                            $sessionPageUrl = lms_url('lms-lich-day', 'buoi', array('id' => (int) $session['id']));
+                            $sessionPageUrl = lms_url('lms-lich-day', 'buoi', array(
+                                'id'   => (int) $session['id'],
+                                'from' => 'hoc-vien',
+                            ));
+
+                            // Nếu cùng ngày có từ 2 buổi trở lên thì hiển thị thêm khung giờ
+                            $hasMultiple = isset($classVisibleDateCounts[$sessionDate]) && $classVisibleDateCounts[$sessionDate] > 1;
+                            $timeSuffix = '';
+                            if ($hasMultiple && !empty($session['start_time']) && !empty($session['end_time'])) {
+                                $timeSuffix = ' (' . substr((string) $session['start_time'], 0, 5) . ' – ' . substr((string) $session['end_time'], 0, 5) . ')';
+                            }
                             ?>
                             <div class="col-lg-6" id="session-<?= (int) $session['id'] ?>">
                                 <div class="lms-session-card-v2">
-                                    <div class="lms-session-card-header d-flex align-items-center justify-content-between">
+                                    <div class="lms-session-card-header d-flex align-items-center justify-content-between"
+                                         role="button"
+                                         data-bs-toggle="collapse"
+                                         data-bs-target="#teacher-class-session-collapse-<?= (int) $session['id'] ?>"
+                                         aria-expanded="true"
+                                         aria-controls="teacher-class-session-collapse-<?= (int) $session['id'] ?>">
                                         <div class="fw-bold">
-                                            <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e($dayLabel) ?> <?= e(date('d/m', $ts)) ?>
+                                            <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e($dayLabel) ?> <?= e(date('d/m', $ts)) ?><?= e($timeSuffix) ?>
                                         </div>
+                                        <i class="fa-solid fa-chevron-up text-muted lms-toggle-arrow"></i>
                                     </div>
 
-                                    <div class="lms-session-card-body mt-2">
+                                    <div id="teacher-class-session-collapse-<?= (int) $session['id'] ?>" class="collapse show">
+                                        <div class="lms-session-card-body mt-2">
                                         <?php if ($isFuture && !$hasSummary && !$hasHw): ?>
                                             <div class="lms-session-future-notice text-danger fst-italic py-4 text-center">
                                                 Chưa diễn ra
@@ -372,11 +400,12 @@ foreach ($group['topics'] as $topic) {
                                                                                 )); ?>
                                                                             </div>
                                                                             <div class="col-12">
-                                                                                <label class="form-label small">File đính kèm (tối đa 4)</label>
+                                                                                <label class="form-label small">File đính kèm (tối đa 50)</label>
                                                                                 <?php lms_component('form/file_upload', array(
                                                                                     'name' => 'teacher_feedback_files[]',
                                                                                     'id' => 'group-feedback-files-' . (int) $row['id'],
-                                                                                    'max_files' => 4,
+                                                                                    'max_files' => 50,
+                                                                                    'max_size_mb' => 50,
                                                                                     'browse_text' => 'chọn tệp nhận xét',
                                                                                 )); ?>
                                                                             </div>
@@ -397,6 +426,7 @@ foreach ($group['topics'] as $topic) {
                                                 </div>
                                             <?php endif; ?>
                                         <?php endif; ?>
+                                    </div>
                                     </div>
                                 </div>
                             </div>

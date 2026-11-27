@@ -137,13 +137,14 @@ $loginLabel = _LMS_PORTAL === 'admin' ? 'Admin đăng nhập' : $portalLabel . '
             <div class="mb-3">
                 <label for="lms-username" class="lms-auth-label"><?= e($loginLabel) ?></label>
                 <input type="text" class="form-control lms-auth-input" id="lms-username" name="username"
-                       value="<?= e($username) ?>" required autofocus>
+                       value="<?= e($username) ?>" autocomplete="username" required autofocus>
             </div>
 
             <div class="mb-2">
                 <label for="lms-password" class="lms-auth-label">Password</label>
                 <div class="lms-password-wrap">
-                    <input type="password" class="form-control lms-auth-input" id="lms-password" name="password" required>
+                    <input type="password" class="form-control lms-auth-input" id="lms-password" name="password"
+                           autocomplete="current-password" required>
                     <button type="button" class="lms-password-toggle" id="lms-password-toggle"
                             aria-label="Hiện/ẩn mật khẩu">
                         <i class="fa-regular fa-eye-slash"></i>

@@ -99,8 +99,36 @@ class ClassRulesService extends LmsService
         // Loại bỏ các thuộc tính sự kiện inline (onclick, onerror, onload...)
         $clean = preg_replace('/\s+on[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', (string) $clean);
 
-        // Loại bỏ giao thức javascript: / vbscript: / data:text/html trong href/src
-        $clean = preg_replace('/\b(href|src)\s*=\s*("|\')\s*(javascript|vbscript|data\s*:\s*text\/html)\s*:[^"\']*\2/i', '$1=$2#$2', (string) $clean);
+        // Positive allowlist URL cho href và src (http, https, mailto, relative path; chặn //, javascript, data) - BASE-SEC-03
+        $clean = preg_replace_callback(
+            '/\b(href|src)\s*=\s*("|\')([^"\']*)\2/i',
+            function ($matches) {
+                $attr = strtolower($matches[1]);
+                $quote = $matches[2];
+                $url = trim($matches[3]);
+
+                if ($url === '' || $url === '#' || strpos($url, '#') === 0) {
+                    return "{$attr}={$quote}{$url}{$quote}";
+                }
+
+                if (strpos($url, '//') === 0) {
+                    return "{$attr}={$quote}#{$quote}";
+                }
+
+                if ($url[0] === '/' || strpos($url, './') === 0) {
+                    return "{$attr}={$quote}{$url}{$quote}";
+                }
+
+                $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+                $allowedSchemes = array('http', 'https', 'mailto');
+                if ($scheme !== '' && in_array($scheme, $allowedSchemes, true)) {
+                    return "{$attr}={$quote}{$url}{$quote}";
+                }
+
+                return "{$attr}={$quote}#{$quote}";
+            },
+            (string) $clean
+        );
 
         return trim((string) $clean);
     }

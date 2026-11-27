@@ -211,6 +211,23 @@ class MonthlyReviewService extends LmsService
             return false;
         }
         $this->audit($publish ? 'publish_monthly_review' : 'save_monthly_review', 'monthly_reviews', $reviewId, $before, $values, 'teacher');
+
+        if ($publish) {
+            try {
+                $classRow = $this->db->safeFetchOne('select name, class_code from db_lms_classes where id = ? limit 1', array($classId));
+                $className = !empty($classRow['name']) ? (string) $classRow['name'] : 'Lớp học';
+                $this->notif->notify(
+                    $studentId,
+                    'monthly_review_published',
+                    'Nhận xét tháng mới',
+                    'Giáo viên đã gửi nhận xét, đánh giá tháng ' . $month . ' cho bạn tại lớp ' . $className . '.',
+                    function_exists('lms_url_to') ? lms_url_to('student', 'lms-nhan-xet-thang') : 'lms/student/lms-nhan-xet-thang'
+                );
+            } catch (\Throwable $e) {
+                error_log('[LMS notif saveForTeacher publish] ' . $e->getMessage());
+            }
+        }
+
         return true;
     }
 

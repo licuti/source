@@ -215,8 +215,8 @@ foreach ($schedules as $sch) {
                     'end'     => $endStr,
                     'lane'    => $lane['lane'],
                     'lanes'   => $lane['lanes'],
-                    'tooltip' => 'Bấm để xem thông tin chi tiết buổi học',
-                    'flag'    => $missingHw ? '✗' : '',
+                    'tooltip'   => 'Bấm để xem thông tin chi tiết buổi học',
+                    'flag_text' => $missingHw ? '✗' : '',
                     'attrs'   => array(
                         'data-session-id'     => (int) $ses['id'],
                         'data-date'           => (string) $ses['session_date'],

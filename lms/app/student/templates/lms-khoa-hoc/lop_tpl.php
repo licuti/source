@@ -168,6 +168,15 @@
             <?php if (empty($sessions)): ?>
                 <div class="text-muted p-3 bg-white rounded-3">Chưa có buổi học nào trong khóa.</div>
             <?php else: ?>
+                <?php
+                $sessionDateCounts = array();
+                foreach ($sessions as $item) {
+                    $dKey = (string) (isset($item['session_date']) ? $item['session_date'] : '');
+                    if ($dKey !== '') {
+                        $sessionDateCounts[$dKey] = isset($sessionDateCounts[$dKey]) ? $sessionDateCounts[$dKey] + 1 : 1;
+                    }
+                }
+                ?>
                 <div class="row g-3">
                     <?php foreach ($sessions as $s): ?>
                         <?php
@@ -179,17 +188,32 @@
 
                         // Link nộp BTVN cho buổi học -> Trang Chi tiết buổi học (lms-lich-hoc/buoi)
                         $sessionSubmitUrl = lms_url('lms-lich-hoc', 'buoi', array('id' => (int) $s['id']));
+
+                        // Nếu cùng ngày có từ 2 buổi trở lên thì hiển thị thêm khung giờ
+                        $sDate = (string) (isset($s['session_date']) ? $s['session_date'] : '');
+                        $timeSuffix = '';
+                        if (!empty($sessionDateCounts[$sDate]) && $sessionDateCounts[$sDate] > 1) {
+                            if (!empty($s['start_time']) && !empty($s['end_time'])) {
+                                $timeSuffix = ' (' . substr((string) $s['start_time'], 0, 5) . ' – ' . substr((string) $s['end_time'], 0, 5) . ')';
+                            }
+                        }
                         ?>
                         <div class="col-md-6">
                             <div class="lms-session-card-v2">
-                                <div class="lms-session-card-header d-flex align-items-center justify-content-between">
+                                <div class="lms-session-card-header d-flex align-items-center justify-content-between"
+                                     role="button"
+                                     data-bs-toggle="collapse"
+                                     data-bs-target="#student-session-collapse-<?= (int) $s['id'] ?>"
+                                     aria-expanded="true"
+                                     aria-controls="student-session-collapse-<?= (int) $s['id'] ?>">
                                     <div class="fw-bold">
-                                        <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e(lmkh_session_title($s)) ?>
+                                        <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e(lmkh_session_title($s)) ?><?= e($timeSuffix) ?>
                                     </div>
-                                    <i class="fa-solid fa-chevron-up text-muted"></i>
+                                    <i class="fa-solid fa-chevron-up text-muted lms-toggle-arrow"></i>
                                 </div>
 
-                                <div class="lms-session-card-body mt-2">
+                                <div id="student-session-collapse-<?= (int) $s['id'] ?>" class="collapse show">
+                                    <div class="lms-session-card-body mt-2">
                                     <?php if ($isFuture && !$hasSummary && !$hasHw): ?>
                                         <div class="lms-session-future-notice text-danger fst-italic py-4 text-center">
                                             Chưa diễn ra
@@ -274,6 +298,7 @@
                                             </div>
                                         </div>
                                     <?php endif; ?>
+                                </div>
                                 </div>
                             </div>
                         </div>

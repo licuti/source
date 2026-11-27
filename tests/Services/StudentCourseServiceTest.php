@@ -120,7 +120,7 @@ class StudentCourseServiceTest extends LmsTestCase
             'schedules'         => array(
                 array('day' => 2, 'start' => '18:00', 'end' => '19:30'),
             ),
-            'start_date'        => date('Y-m-d', strtotime('monday this week')),
+            'start_date'        => date('Y-m-d', strtotime('+1 week')),
         ));
 
         $topicIdsJson = json_encode(array($this->topicId), JSON_UNESCAPED_UNICODE);
@@ -262,6 +262,27 @@ class StudentCourseServiceTest extends LmsTestCase
         $this->assertSame(4, (int) $data['topics'][0]['max_sessions']);
     }
 
+    public function testCancelledAndAbsentSessionsDoNotCountTowardTopicDoneSessions()
+    {
+        $topicIdsJson = json_encode(array($this->topicId), JSON_UNESCAPED_UNICODE);
+        foreach (array('cancelled', 'absent_teacher', 'absent_student', 'upcoming') as $idx => $st) {
+            $this->db->insert('db_lms_sessions', array(
+                'class_id'     => $this->classId,
+                'teacher_id'   => $this->teacherId,
+                'session_date' => date('Y-m-d', strtotime('-' . ($idx + 1) . ' days')),
+                'start_time'   => '10:00',
+                'end_time'     => '11:30',
+                'status'       => $st,
+                'topic_id'     => $this->topicId,
+                'topic_ids'    => $topicIdsJson,
+            ));
+        }
+
+        $data = $this->svc->listTopicsForClass($this->classId, $this->studentId);
+        // Vẫn chỉ có đúng 2 buổi 'finished' được tính vào done_sessions
+        $this->assertSame(2, (int) $data['topics'][0]['done_sessions']);
+    }
+
     public function testListTopicsForClassRowLevel()
     {
         $data = $this->svc->listTopicsForClass($this->classId, $this->otherStudentId);
@@ -331,6 +352,89 @@ class StudentCourseServiceTest extends LmsTestCase
         $this->assertNotEmpty($ss['hw_submitted_at']);
         $files = \Lms\UserService::decodeJsonArray($ss['hw_submission_files']);
         $this->assertCount(1, $files);
+
+        // Giáo viên nhận thông báo homework_submitted
+        $notif = $this->db->safeFetchOne(
+            'select * from db_lms_notifications where user_id = ? and type = ?',
+            array($this->teacherId, 'homework_submitted')
+        );
+        $this->assertNotEmpty($notif, 'Giáo viên phải nhận thông báo homework_submitted');
+        $this->assertStringContainsString('Học viên nộp BTVN', (string) $notif['title']);
+    }
+
+    public function testSubmitHomeworkRemoveFilesAndReplace()
+    {
+        // Nộp file đầu tiên
+        $ok = $this->svc->submitHomework(
+            $this->sessionTodayId,
+            $this->studentId,
+            $this->filesFixture,
+            false,
+            array('cli' => true)
+        );
+        $this->assertTrue($ok);
+
+        $ss = $this->db->safeFetchOne(
+            'select * from db_lms_session_students where session_id = ? and student_id = ? limit 1',
+            array($this->sessionTodayId, $this->studentId)
+        );
+        $files1 = \Lms\UserService::decodeJsonArray($ss['hw_submission_files']);
+        $this->assertCount(1, $files1);
+        $fileToRemove = $files1[0];
+
+        // Chuẩn bị file thứ hai
+        $file2 = $this->makeFilesFixture('extra_hw.pdf');
+
+        // Nộp lần 2: xoá file cũ và nộp file mới thay thế
+        $ok2 = $this->svc->submitHomework(
+            $this->sessionTodayId,
+            $this->studentId,
+            $file2,
+            false,
+            array('cli' => true, 'remove_files' => array($fileToRemove))
+        );
+        $this->assertTrue($ok2, (string) json_encode($this->svc->errors()));
+
+        $ss2 = $this->db->safeFetchOne(
+            'select * from db_lms_session_students where session_id = ? and student_id = ? limit 1',
+            array($this->sessionTodayId, $this->studentId)
+        );
+        $files2 = \Lms\UserService::decodeJsonArray($ss2['hw_submission_files']);
+        $this->assertCount(1, $files2);
+        $this->assertNotEquals($fileToRemove, $files2[0]);
+
+        // Nếu xoá hết mà không chọn file mới nào -> báo lỗi
+        $fail = $this->svc->submitHomework(
+            $this->sessionTodayId,
+            $this->studentId,
+            null,
+            false,
+            array('cli' => true, 'remove_files' => array($files2[0]))
+        );
+        $this->assertFalse($fail);
+        $this->assertArrayHasKey('hw_files', $this->svc->errors());
+    }
+
+    public function testSubmitHomeworkWhenGradedFails()
+    {
+        // Giả lập buổi học đã được giáo viên chấm
+        $this->db->insert('db_lms_session_students', array(
+            'session_id'   => $this->sessionTodayId,
+            'student_id'   => $this->studentId,
+            'status'       => 'graded',
+            'hw_graded_at' => date('Y-m-d H:i:s'),
+        ));
+
+        $ok = $this->svc->submitHomework(
+            $this->sessionTodayId,
+            $this->studentId,
+            $this->filesFixture,
+            false,
+            array('cli' => true)
+        );
+        $this->assertFalse($ok);
+        $this->assertArrayHasKey('session_id', $this->svc->errors());
+        $this->assertStringContainsString('giáo viên chấm', (string) $this->svc->errors()['session_id']);
     }
 
     public function testSubmitHomeworkLate()
@@ -601,5 +705,47 @@ class StudentCourseServiceTest extends LmsTestCase
         $cd = $this->svc->deadlineCountdown(date('Y-m-d H:i:s', strtotime('-3 hours')));
         $this->assertTrue($cd['overdue']);
         $this->assertStringContainsString('trễ', (string) $cd['text']);
+    }
+
+    public function testSubmissionLabelAndPrepareSessionsForView()
+    {
+        $labelHw = $this->svc->submissionLabel('hw', 'submitted_on_time');
+        $this->assertSame('Đã nộp đúng hạn', $labelHw[0]);
+        $this->assertSame('lms-badge-success', $labelHw[1]);
+
+        $labelTest = $this->svc->submissionLabel('test', 'submitted_late');
+        $this->assertSame('Đã nộp trễ hạn', $labelTest[0]);
+        $this->assertSame('lms-badge-warning', $labelTest[1]);
+
+        $sessions = array(
+            array(
+                'id' => 101,
+                'session_date' => date('Y-m-d', strtotime('+2 days')),
+                'hw_deadline' => date('Y-m-d H:i:s', strtotime('+2 days 18:00:00')),
+                'hw_submission_status' => 'not_submitted',
+                'hw_graded_at' => null,
+            ),
+            array(
+                'id' => 102,
+                'session_date' => date('Y-m-d', strtotime('-2 days')),
+                'hw_deadline' => date('Y-m-d H:i:s', strtotime('-1 day 18:00:00')),
+                'hw_submission_status' => 'submitted_late',
+                'hw_graded_at' => date('Y-m-d H:i:s'),
+            ),
+        );
+
+        $this->svc->prepareSessionsForView($sessions);
+
+        $this->assertTrue($sessions[0]['is_future']);
+        $this->assertFalse($sessions[0]['is_open']);
+        $this->assertFalse($sessions[0]['deadline_overdue']);
+        $this->assertSame('Chưa nộp BTVN', $sessions[0]['hw_label'][0]);
+        $this->assertFalse($sessions[0]['graded']);
+
+        $this->assertFalse($sessions[1]['is_future']);
+        $this->assertTrue($sessions[1]['is_open']);
+        $this->assertTrue($sessions[1]['deadline_overdue']);
+        $this->assertSame('Đã nộp trễ hạn', $sessions[1]['hw_label'][0]);
+        $this->assertTrue($sessions[1]['graded']);
     }
 }

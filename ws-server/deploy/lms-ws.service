@@ -1,0 +1,16 @@
+[Unit]
+Description=LMS MasterStudy WebSocket Server (Workerman)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/www/source/ws-server
+ExecStart=/usr/bin/php server.php start
+Restart=always
+RestartSec=2
+LimitNOFILE=65535
+User=www-data
+Group=www-data
+
+[Install]
+WantedBy=multi-user.target

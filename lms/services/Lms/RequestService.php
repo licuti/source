@@ -243,6 +243,31 @@ class RequestService extends LmsService
         $id = (int) $this->db->insertId;
         $this->audit('create_request', 'requests', $id, null, $payload, 'teacher');
 
+        try {
+            $adminUsers = $this->db->safeFetch(
+                'select id from db_lms_users where role = ? and status = ?',
+                array('admin', 'active')
+            );
+            if (!empty($adminUsers)) {
+                $adminIds = array();
+                foreach ($adminUsers as $au) {
+                    $adminIds[] = (int) $au['id'];
+                }
+                $teacherRow = $this->db->safeFetchOne('select full_name from db_lms_teachers where user_id = ? limit 1', array($teacherId));
+                $teacherName = !empty($teacherRow['full_name']) ? (string) $teacherRow['full_name'] : 'Giáo viên';
+                $reqTitle = (string) $title;
+                $this->notif->notifyMany(
+                    $adminIds,
+                    'request_created',
+                    'Yêu cầu mới từ giáo viên',
+                    'Giáo viên ' . $teacherName . ' đã gửi yêu cầu: ' . $reqTitle . '.',
+                    function_exists('lms_url_to') ? lms_url_to('admin', 'lms-yeu-cau') : 'lms/admin/lms-yeu-cau'
+                );
+            }
+        } catch (\Throwable $e) {
+            error_log('[LMS notif createRequest] ' . $e->getMessage());
+        }
+
         return $id;
     }
 
@@ -393,7 +418,7 @@ class RequestService extends LmsService
         $this->db->beginTransaction();
         try {
             $before = $this->db->safeFetchOne(
-                'select * from db_lms_requests where id = ? limit 1',
+                'select * from db_lms_requests where id = ? for update',
                 array($requestId)
             );
             if (empty($before) || !is_array($before)) {
@@ -458,6 +483,11 @@ class RequestService extends LmsService
                     $this->addError('payload', 'Dữ liệu buổi học không hợp lệ.');
                     return false;
                 }
+                if (strcmp($sessionDate, date('Y-m-d')) < 0) {
+                    $this->db->rollBack();
+                    $this->addError('payload', 'Không thể duyệt buổi học có ngày trong quá khứ.');
+                    return false;
+                }
                 if (strcmp($startTime, $endTime) >= 0) {
                     $this->db->rollBack();
                     $this->addError('payload', 'Giờ kết thúc phải sau giờ bắt đầu.');
@@ -474,9 +504,21 @@ class RequestService extends LmsService
                     return false;
                 }
 
+                $cycle = $this->db->safeFetchOne(
+                    'select id from db_lms_course_cycles where class_id = ? and status = ? order by cycle_no desc, id desc limit 1 for update',
+                    array($classId, 'active')
+                );
+                $activeCycleId = !empty($cycle['id']) ? (int) $cycle['id'] : 0;
+                if ($activeCycleId <= 0) {
+                    $this->db->rollBack();
+                    $this->addError('class_id', 'Lớp học không có chu kỳ khóa học đang hoạt động.');
+                    return false;
+                }
+
                 $feeSnap = $sessionSvc->resolveSessionFeeSnapshot($classId, 0, $teacherId);
                 $ok = $this->db->insert('db_lms_sessions', array(
                     'class_id'           => $classId,
+                    'cycle_id'           => $activeCycleId,
                     'teacher_id'         => $teacherId,
                     'session_date'       => $sessionDate,
                     'start_time'         => $startTime,
@@ -575,14 +617,102 @@ class RequestService extends LmsService
                     return false;
                 }
 
+                $cycle = $this->db->safeFetchOne(
+                    'select id from db_lms_course_cycles where class_id = ? and status = ? order by cycle_no desc, id desc limit 1 for update',
+                    array($classId, 'active')
+                );
+                $activeCycleId = !empty($cycle['id']) ? (int) $cycle['id'] : 0;
+                if ($activeCycleId <= 0) {
+                    $this->db->rollBack();
+                    $this->addError('class_id', 'Lớp học không có chu kỳ khóa học đang hoạt động.');
+                    return false;
+                }
+
+                // REMAIN-LOGIC-02: Cập nhật lịch cố định (db_lms_schedules & db_lms_cycle_schedules) và dọn buổi upcoming lịch cũ từ ngày hiệu lực mới
+                $effectiveFrom = null;
+                foreach ($slots as $slot) {
+                    $d = trim((string) $slot['date']);
+                    if ($effectiveFrom === null || strcmp($d, $effectiveFrom) < 0) {
+                        $effectiveFrom = $d;
+                    }
+                }
+                $prevDay = date('Y-m-d', strtotime($effectiveFrom . ' -1 day'));
+
+                // Xoá các buổi upcoming đã pre-generate theo lịch cố định cũ từ mốc effectiveFrom trở đi
+                $delOldSess = $this->db->safeExec(
+                    'delete from db_lms_sessions where class_id = ? and status = ? and session_date >= ?',
+                    array($classId, 'upcoming', $effectiveFrom)
+                );
+                if ($delOldSess === false) {
+                    throw new \RuntimeException('Không thể dọn các buổi học sắp tới theo lịch cũ.');
+                }
+
+                $delSch = $this->db->safeExec(
+                    'delete from db_lms_schedules where class_id = ? and effective_from >= ?',
+                    array($classId, $effectiveFrom)
+                );
+                $updSch = $this->db->safeExec(
+                    'update db_lms_schedules set effective_to = ? where class_id = ? and (effective_to is null or effective_to >= ?)',
+                    array($prevDay, $classId, $effectiveFrom)
+                );
+                if ($delSch === false || $updSch === false) {
+                    throw new \RuntimeException('Không thể đóng lịch cố định cũ của lớp.');
+                }
+
+                $delCycSch = $this->db->safeExec(
+                    'delete from db_lms_cycle_schedules where cycle_id = ? and effective_from >= ?',
+                    array($activeCycleId, $effectiveFrom)
+                );
+                $updCycSch = $this->db->safeExec(
+                    'update db_lms_cycle_schedules set effective_to = ? where cycle_id = ? and (effective_to is null or effective_to >= ?)',
+                    array($prevDay, $activeCycleId, $effectiveFrom)
+                );
+                if ($delCycSch === false || $updCycSch === false) {
+                    throw new \RuntimeException('Không thể đóng lịch cố định cũ của chu kỳ.');
+                }
+
+                $seenSchedKeys = array();
                 $feeSnap = $sessionSvc->resolveSessionFeeSnapshot($classId, 0, $teacherId);
                 foreach ($slots as $slot) {
+                    $slotDate  = trim((string) $slot['date']);
+                    $slotStart = trim((string) $slot['start']);
+                    $slotEnd   = trim((string) $slot['end']);
+                    $dow       = (int) date('N', strtotime($slotDate)) + 1;
+                    $schedKey  = $dow . '|' . $slotStart . '|' . $slotEnd;
+
+                    if (!isset($seenSchedKeys[$schedKey])) {
+                        $seenSchedKeys[$schedKey] = true;
+                        $okSch = $this->db->insert('db_lms_schedules', array(
+                            'class_id'       => $classId,
+                            'day_of_week'    => $dow,
+                            'start_time'     => $slotStart,
+                            'end_time'       => $slotEnd,
+                            'effective_from' => $slotDate,
+                            'effective_to'   => null,
+                        ));
+                        if (!$okSch) {
+                            throw new \RuntimeException('Không thể cập nhật lịch cố định của lớp.');
+                        }
+                        $okCycSch = $this->db->insert('db_lms_cycle_schedules', array(
+                            'cycle_id'       => $activeCycleId,
+                            'day_of_week'    => $dow,
+                            'start_time'     => $slotStart,
+                            'end_time'       => $slotEnd,
+                            'effective_from' => $slotDate,
+                            'effective_to'   => null,
+                        ));
+                        if (!$okCycSch) {
+                            throw new \RuntimeException('Không thể cập nhật lịch cố định của chu kỳ.');
+                        }
+                    }
+
                     $ok = $this->db->insert('db_lms_sessions', array(
                         'class_id'           => $classId,
+                        'cycle_id'           => $activeCycleId,
                         'teacher_id'         => $teacherId,
-                        'session_date'       => trim((string) $slot['date']),
-                        'start_time'         => trim((string) $slot['start']),
-                        'end_time'           => trim((string) $slot['end']),
+                        'session_date'       => $slotDate,
+                        'start_time'         => $slotStart,
+                        'end_time'           => $slotEnd,
                         'price_per_session'  => $feeSnap['price_per_session'],
                         'teacher_percentage' => $feeSnap['teacher_percentage'],
                         'status'             => 'upcoming',
@@ -609,14 +739,20 @@ class RequestService extends LmsService
 
             $adminNote = isset($in['admin_note']) ? trim((string) $in['admin_note']) : '';
 
-            $ok = $this->db->update('db_lms_requests', array(
-                'status'       => 'approved',
-                'processed_by' => $adminId,
-                'processed_at' => $this->now(),
-                'admin_note'   => $adminNote !== '' ? $adminNote : null,
-            ), 'id = ?', array($requestId));
-            if (!$ok) {
-                throw new \RuntimeException('Không thể cập nhật yêu cầu.');
+            $stmt = $this->db->pdo()->prepare(
+                'update db_lms_requests set status = ?, processed_by = ?, processed_at = ?, admin_note = ?'
+                . ' where id = ? and status = ?'
+            );
+            $stmt->execute(array(
+                'approved',
+                $adminId,
+                $this->now(),
+                $adminNote !== '' ? $adminNote : null,
+                $requestId,
+                'pending',
+            ));
+            if ((int) $stmt->rowCount() !== 1) {
+                throw new \RuntimeException('Không thể cập nhật yêu cầu: trạng thái đã thay đổi.');
             }
 
             $after = $this->db->safeFetchOne(
@@ -626,10 +762,59 @@ class RequestService extends LmsService
             $this->audit('approve_request', 'requests', $requestId, $before, $after, 'admin');
 
             $this->db->commit();
+
+            // Gửi thông báo chuông cho người gửi yêu cầu
+            try {
+                $reqType = (string) (isset($before['request_type']) ? $before['request_type'] : '');
+                $typeLabel = isset(self::ALL_REQUEST_TYPES[$reqType]) ? self::ALL_REQUEST_TYPES[$reqType] : 'Yêu cầu';
+                $recipientId = !empty($before['teacher_id']) ? (int) $before['teacher_id'] : (!empty($before['student_id']) ? (int) $before['student_id'] : 0);
+                if ($recipientId > 0) {
+                    $isTeacher = !empty($before['teacher_id']);
+                    $linkUrl = function_exists('lms_url_to')
+                        ? lms_url_to($isTeacher ? 'teacher' : 'student', $isTeacher ? 'lms-lich-day' : 'lms-lich-hoc')
+                        : ($isTeacher ? '/lms/teacher/lms-lich-day' : '/lms/student/lms-lich-hoc');
+                    $title = 'Yêu cầu "' . $typeLabel . '" đã được phê duyệt';
+                    $msg = 'Admin đã phê duyệt yêu cầu của bạn.' . ($adminNote !== '' ? ' Ghi chú: ' . $adminNote : '');
+                    (new NotificationService($this->db))->notify($recipientId, 'request_approved', $title, $msg, $linkUrl);
+                }
+            } catch (\Throwable $ne) {
+                error_log('[LMS notif approveRequest] request=' . (int) $requestId . ': ' . $ne->getMessage());
+            }
+
+            // Nếu là change_schedule, gửi thông báo đổi lịch cho toàn bộ học sinh active trong lớp
+            if ((string) $before['request_type'] === 'change_schedule') {
+                try {
+                    $studentRows = $this->db->safeFetch(
+                        'select student_id from db_lms_class_students where class_id = ? and status = ?',
+                        array($classId, 'active')
+                    );
+                    if (!empty($studentRows)) {
+                        $stuIds = array();
+                        foreach ($studentRows as $sr) {
+                            $stuIds[] = (int) $sr['student_id'];
+                        }
+                        $className = !empty($class['name']) ? (string) $class['name'] : 'lớp học';
+                        $classCode = !empty($class['class_code']) ? (string) $class['class_code'] : '';
+                        $this->notif->notifyMany(
+                            $stuIds,
+                            'schedule_changed',
+                            'Lịch học đã thay đổi',
+                            'Lịch học cố định của lớp ' . $className . ($classCode !== '' ? ' (' . $classCode . ')' : '') . ' đã được cập nhật lịch mới.',
+                            function_exists('lms_url_to') ? lms_url_to('student', 'lms-lich-hoc') : 'lms/student/lms-lich-hoc'
+                        );
+                    }
+                } catch (\Throwable $e) {
+                    error_log('[LMS notif approveRequest change_schedule students] ' . $e->getMessage());
+                }
+            }
+
             return true;
-        } catch (\Exception $e) {
-            $this->db->rollBack();
-            $this->addError('system', $e->getMessage() !== '' ? $e->getMessage() : 'Không thể duyệt yêu cầu. Vui lòng thử lại.');
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log(sprintf('[LMS][RequestService] approveRequest failed request_id=%d admin_id=%d: %s', (int) $requestId, (int) $adminId, $e->getMessage()));
+            $this->addError('system', 'Không thể duyệt yêu cầu. Vui lòng thử lại.');
             return false;
         }
     }
@@ -681,14 +866,20 @@ class RequestService extends LmsService
                 return false;
             }
 
-            $ok = $this->db->update('db_lms_requests', array(
-                'status'       => 'rejected',
-                'processed_by' => $adminId,
-                'processed_at' => $this->now(),
-                'admin_note'   => $note,
-            ), 'id = ?', array($requestId));
-            if (!$ok) {
-                throw new \RuntimeException('Không thể cập nhật yêu cầu.');
+            $stmt = $this->db->pdo()->prepare(
+                'update db_lms_requests set status = ?, processed_by = ?, processed_at = ?, admin_note = ?'
+                . ' where id = ? and status = ?'
+            );
+            $stmt->execute(array(
+                'rejected',
+                $adminId,
+                $this->now(),
+                $note,
+                $requestId,
+                'pending',
+            ));
+            if ((int) $stmt->rowCount() !== 1) {
+                throw new \RuntimeException('Không thể cập nhật yêu cầu: trạng thái đã thay đổi.');
             }
 
             $after = $this->db->safeFetchOne(
@@ -698,10 +889,32 @@ class RequestService extends LmsService
             $this->audit('reject_request', 'requests', $requestId, $before, $after, 'admin');
 
             $this->db->commit();
+
+            // Gửi thông báo chuông cho người gửi yêu cầu
+            try {
+                $reqType = (string) (isset($before['request_type']) ? $before['request_type'] : '');
+                $typeLabel = isset(self::ALL_REQUEST_TYPES[$reqType]) ? self::ALL_REQUEST_TYPES[$reqType] : 'Yêu cầu';
+                $recipientId = !empty($before['teacher_id']) ? (int) $before['teacher_id'] : (!empty($before['student_id']) ? (int) $before['student_id'] : 0);
+                if ($recipientId > 0) {
+                    $isTeacher = !empty($before['teacher_id']);
+                    $linkUrl = function_exists('lms_url_to')
+                        ? lms_url_to($isTeacher ? 'teacher' : 'student', $isTeacher ? 'lms-lich-day' : 'lms-lich-hoc')
+                        : ($isTeacher ? '/lms/teacher/lms-lich-day' : '/lms/student/lms-lich-hoc');
+                    $title = 'Yêu cầu "' . $typeLabel . '" bị từ chối';
+                    $msg = 'Lý do từ chối: ' . $note;
+                    (new NotificationService($this->db))->notify($recipientId, 'request_rejected', $title, $msg, $linkUrl);
+                }
+            } catch (\Throwable $ne) {
+                error_log('[LMS notif rejectRequest] request=' . (int) $requestId . ': ' . $ne->getMessage());
+            }
+
             return true;
-        } catch (\Exception $e) {
-            $this->db->rollBack();
-            $this->addError('system', $e->getMessage() !== '' ? $e->getMessage() : 'Không thể từ chối yêu cầu. Vui lòng thử lại.');
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log(sprintf('[LMS][RequestService] rejectRequest failed request_id=%d admin_id=%d: %s', (int) $requestId, (int) $adminId, $e->getMessage()));
+            $this->addError('system', 'Không thể từ chối yêu cầu. Vui lòng thử lại.');
             return false;
         }
     }

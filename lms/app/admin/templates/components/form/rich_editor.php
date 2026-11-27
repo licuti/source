@@ -45,7 +45,7 @@ $value = (string) $value;
 // Chuẩn hoá nội dung hiển thị trong vùng contenteditable (giữ nguyên định dạng HTML an toàn hoặc chuyển xuống dòng nếu là text thuần)
 $initialHtml = class_exists('\\Lms\\ClassRulesService')
     ? \Lms\ClassRulesService::formatForDisplay($value)
-    : $value;
+    : nl2br(e($value));
 
 $fieldErr = isset($error) && $error !== ''
     ? $error
@@ -418,15 +418,26 @@ ob_start();
             });
         }
 
+        var isValidEditorUrl = function (rawUrl) {
+            var u = String(rawUrl || '').trim();
+            if (!u || u === 'https://' || u === 'http://') {
+                return false;
+            }
+            if (/^(\/(?!\/)[A-Za-z0-9_./?=&%-]+)$/.test(u)) {
+                return true;
+            }
+            return /^https?:\/\/[^\s"'<>]+$/i.test(u);
+        };
+
         // Chèn liên kết
         var linkBtn = root.querySelector('.js-re-link');
         if (linkBtn) {
             linkBtn.addEventListener('click', function (e) {
                 e.preventDefault();
-                var url = window.prompt('Nhập đường dẫn liên kết (URL):', 'https://');
-                if (url && url !== 'https://') {
+                var url = window.prompt('Nhập đường dẫn liên kết (URL http/https):', 'https://');
+                if (isValidEditorUrl(url)) {
                     editor.focus();
-                    document.execCommand('createLink', false, url);
+                    document.execCommand('createLink', false, String(url).trim());
                     syncContent();
                 }
             });
@@ -437,10 +448,10 @@ ob_start();
         if (imgBtn) {
             imgBtn.addEventListener('click', function (e) {
                 e.preventDefault();
-                var url = window.prompt('Nhập đường dẫn hình ảnh (URL):', 'https://');
-                if (url && url !== 'https://') {
+                var url = window.prompt('Nhập đường dẫn hình ảnh (URL http/https):', 'https://');
+                if (isValidEditorUrl(url)) {
                     editor.focus();
-                    document.execCommand('insertImage', false, url);
+                    document.execCommand('insertImage', false, String(url).trim());
                     syncContent();
                 }
             });

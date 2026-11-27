@@ -83,10 +83,29 @@ class TickService extends LmsService
             'select id from db_lms_sessions where ' . $where,
             array('upcoming')
         );
-        $ok = $this->db->update('db_lms_sessions', array('status' => 'finished'), $where, array('upcoming'));
-        if ($ok) {
-            (new CourseCycleService($this->db))->recordFinishedSessions(array_column($sessions, 'id'));
+        $ownsTx = !$this->db->inTransaction();
+        if ($ownsTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $ok = $this->db->update('db_lms_sessions', array('status' => 'finished'), $where, array('upcoming'));
+            if (!$ok) {
+                throw new \RuntimeException('Không thể cập nhật trạng thái finished cho các buổi học đã qua.');
+            }
+            $recRes = (new CourseCycleService($this->db))->recordFinishedSessions(array_column($sessions, 'id'));
+            if ($recRes === false) {
+                throw new \RuntimeException('Không thể ghi nhận tiến độ hoàn thành cho các buổi học đã qua.');
+            }
+            if ($ownsTx) {
+                $this->db->commit();
+            }
             $this->audit('close_past_sessions', 'sessions', null, null, $stats, 'system_cron');
+        } catch (\Throwable $e) {
+            if ($ownsTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('[LMS] closePastSessions error: ' . $e->getMessage());
+            $stats['closed'] = 0;
         }
         return $stats;
     }
@@ -116,8 +135,9 @@ class TickService extends LmsService
             . ' join db_lms_classes c on c.id = s.class_id and c.deleted_at is null'
             . ' where s.status = ? and s.summary_submitted_at is null'
             . ' and s.is_summary_late = 0'
-            . ' and ADDTIME(s.session_date + INTERVAL 1 DAY, IFNULL(c.hw_deadline_time, ?)) < NOW()',
-            array('finished', self::DEFAULT_HW_DEADLINE_TIME)
+            . ' and c.hw_deadline_time is not null'
+            . ' and ADDTIME(s.session_date + INTERVAL 1 DAY, c.hw_deadline_time) < NOW()',
+            array('finished')
         );
 
         $stats['candidates'] = count($rows);
@@ -177,9 +197,30 @@ class TickService extends LmsService
 
                 $this->db->commit();
                 $stats['ticked']++;
+
+                try {
+                    $classRow = $this->db->safeFetchOne('select name, class_code from db_lms_classes where id = ? limit 1', array((int) $row['class_id']));
+                    $className = !empty($classRow['name']) ? (string) $classRow['name'] : 'Lớp học';
+                    (new NotificationService($this->db))->notify(
+                        $teacherId,
+                        'violation_tick_late_summary',
+                        'Ghi nhận vi phạm cập nhật buổi học trễ hạn',
+                        'Buổi học ngày ' . date('d/m/Y', strtotime((string) $row['session_date'])) . ' của lớp ' . $className . ' đã quá hạn cập nhật tóm tắt và giao BTVN (ghi nhận 1 tick vi phạm).',
+                        function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-vi-pham') : 'lms/teacher/lms-vi-pham'
+                    );
+                } catch (\Throwable $ne) {
+                    error_log('[LMS notif scanLateLessonSummary] ' . $ne->getMessage());
+                }
             } catch (\Exception $e) {
                 $this->db->rollBack();
                 $stats['errors']++;
+                error_log(sprintf(
+                    '[LMS tick] failed teacher=%d session=%d date=%s: %s',
+                    isset($teacherId) ? (int) $teacherId : 0,
+                    isset($sessionId) ? (int) $sessionId : 0,
+                    isset($violationDate) ? (string) $violationDate : '',
+                    $e->getMessage()
+                ));
             }
         }
 
@@ -215,6 +256,7 @@ class TickService extends LmsService
             . ' join db_lms_sessions ses on ses.id = ss.session_id'
             . ' join db_lms_classes c on c.id = ses.class_id and c.deleted_at is null'
             . ' where ss.status = ? and ss.hw_graded_at is null and ss.is_graded_late = 0'
+            . ' and c.hw_check_hours > 0'
             . ' and DATE_ADD(ss.hw_submitted_at, INTERVAL c.hw_check_hours HOUR) < NOW()'
             . ' group by ses.id, ses.class_id, ses.teacher_id, ses.session_date, c.hw_check_hours',
             array('submitted')
@@ -295,9 +337,30 @@ class TickService extends LmsService
 
                 $this->db->commit();
                 $stats['ticked']++;
+
+                try {
+                    $classRow = $this->db->safeFetchOne('select name, class_code from db_lms_classes where id = ? limit 1', array((int) $row['class_id']));
+                    $className = !empty($classRow['name']) ? (string) $classRow['name'] : 'Lớp học';
+                    (new NotificationService($this->db))->notify(
+                        $teacherId,
+                        'violation_tick_late_grading',
+                        'Ghi nhận vi phạm quá hạn chấm BTVN',
+                        'Buổi học ngày ' . date('d/m/Y', strtotime((string) $row['session_date'])) . ' của lớp ' . $className . ' đã quá hạn chấm bài nhưng chưa hoàn thành (ghi nhận 1 tick vi phạm).',
+                        function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-vi-pham') : 'lms/teacher/lms-vi-pham'
+                    );
+                } catch (\Throwable $ne) {
+                    error_log('[LMS notif scanLateHwGrading] ' . $ne->getMessage());
+                }
             } catch (\Exception $e) {
                 $this->db->rollBack();
                 $stats['errors']++;
+                error_log(sprintf(
+                    '[LMS tick] failed teacher=%d session=%d date=%s: %s',
+                    isset($teacherId) ? (int) $teacherId : 0,
+                    isset($sessionId) ? (int) $sessionId : 0,
+                    isset($violationDate) ? (string) $violationDate : '',
+                    $e->getMessage()
+                ));
             }
         }
 
@@ -377,7 +440,14 @@ class TickService extends LmsService
                     . ' thay vì mức mặc định.';
             }
 
-            $notifSvc->notify($teacherId, 'tick_warning', $title, $message);
+            $warnLink = function_exists('lms_url_to')
+                ? lms_url_to('teacher', 'lms-vi-pham')
+                : 'lms/teacher/lms-vi-pham';
+            try {
+                $notifSvc->notify($teacherId, 'tick_warning', $title, $message, $warnLink);
+            } catch (\Throwable $we) {
+                error_log('[LMS notif checkThresholdsAndNotify] teacher=' . $teacherId . ': ' . $we->getMessage());
+            }
             $stats['warned']++;
 
             if ($isDemote) {
@@ -428,7 +498,7 @@ class TickService extends LmsService
     {
         $stats = array('dry_run' => (bool) $dryRun, 'candidates' => 0, 'sent' => 0, 'errors' => 0);
         $rows = $this->db->safeFetch(
-            'select ss.id as enrollment_id, ss.student_id, ses.id as session_id,'
+            'select ss.id as enrollment_id, ss.student_id, ses.id as session_id, ses.teacher_id,'
             . ' ses.session_date, ses.start_time, c.name as class_name'
             . ' from db_lms_session_students ss'
             . ' join db_lms_sessions ses on ses.id = ss.session_id and ses.status = ?'
@@ -445,6 +515,8 @@ class TickService extends LmsService
         if ($dryRun || empty($rows)) {
             return $stats;
         }
+
+        $remindedTeacherSessions = array();
 
         foreach ($rows as $row) {
             $this->db->beginTransaction();
@@ -474,6 +546,50 @@ class TickService extends LmsService
                 }
                 $this->db->commit();
                 $stats['sent']++;
+
+                // Nhắc lịch dạy cho giáo viên (idempotent ở DB: 1 lần duy nhất cho mỗi ca dạy)
+                $teacherId = isset($row['teacher_id']) ? (int) $row['teacher_id'] : 0;
+                $sessionId = (int) $row['session_id'];
+                if ($teacherId > 0 && !isset($remindedTeacherSessions[$sessionId])) {
+                    $remindedTeacherSessions[$sessionId] = true;
+                    try {
+                        $tLink = function_exists('lms_url_to')
+                            ? lms_url_to('teacher', 'lms-lich-day', 'buoi', array('id' => $sessionId))
+                            : 'lms/teacher/lms-lich-day/buoi?id=' . $sessionId;
+                        $this->db->beginTransaction();
+                        try {
+                            $this->db->safeFetchOne(
+                                'select id from db_lms_sessions where id = ? for update',
+                                array($sessionId)
+                            );
+                            $alreadySent = $this->db->safeFetchOne(
+                                'select id from db_lms_notifications where user_id = ? and type = ? and (link_url = ? or link_url like ?) limit 1',
+                                array($teacherId, 'teacher_session_reminder', $tLink, '%/lms-lich-day/buoi?id=' . $sessionId)
+                            );
+                            if (empty($alreadySent)) {
+                                $tMessage = 'Ca dạy lớp ' . (string) $row['class_name'] . ' sẽ bắt đầu lúc ' . $start . ' hôm nay (' . $date . ').';
+                                $tNotifId = (new NotificationService($this->db))->notify(
+                                    $teacherId,
+                                    'teacher_session_reminder',
+                                    'Nhắc lịch dạy sắp tới',
+                                    $tMessage,
+                                    $tLink
+                                );
+                                if ($tNotifId === null) {
+                                    throw new \RuntimeException('Teacher reminder notification insert failed.');
+                                }
+                            }
+                            $this->db->commit();
+                        } catch (\Throwable $innerTe) {
+                            if ($this->db->inTransaction()) {
+                                $this->db->rollBack();
+                            }
+                            throw $innerTe;
+                        }
+                    } catch (\Throwable $te) {
+                        error_log('[LMS teacher session reminder] session=' . $sessionId . ' teacher=' . $teacherId . ': ' . $te->getMessage());
+                    }
+                }
             } catch (\Exception $e) {
                 $this->db->rollBack();
                 error_log('[LMS session reminder] ' . $e->getMessage());
@@ -824,6 +940,20 @@ class TickService extends LmsService
         $violationId = (int) $this->db->insertId;
         $this->audit('add_manual_tick', 'violations', $violationId, null, $data, 'admin');
 
+        try {
+            $reasonText = isset(self::MANUAL_REASONS[$reason]) ? self::MANUAL_REASONS[$reason] : $reason;
+            $amountSign = $tickAmount > 0 ? ('+' . $tickAmount) : (string) $tickAmount;
+            (new NotificationService($this->db))->notify(
+                $teacherId,
+                'violation_adjusted',
+                'Điều chỉnh điểm vi phạm (tick)',
+                'Hệ thống đã điều chỉnh ' . $amountSign . ' tick cho bạn. Lý do: ' . $reasonText . ($note !== '' ? (' - ' . $note) : '') . '.',
+                function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-vi-pham') : 'lms/teacher/lms-vi-pham'
+            );
+        } catch (\Throwable $e) {
+            error_log('[LMS notif addManualTick] ' . $e->getMessage());
+        }
+
         return true;
     }
 
@@ -867,6 +997,18 @@ class TickService extends LmsService
         }
 
         $this->audit('delete_manual_tick', 'violations', $violationId, $row, null, 'admin');
+
+        try {
+            (new NotificationService($this->db))->notify(
+                (int) $row['teacher_id'],
+                'violation_adjusted',
+                'Miễn giảm vi phạm',
+                'Hệ thống đã xoá 1 khoản tick vi phạm cho bạn.',
+                function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-vi-pham') : 'lms/teacher/lms-vi-pham'
+            );
+        } catch (\Throwable $e) {
+            error_log('[LMS notif deleteTick] ' . $e->getMessage());
+        }
 
         return true;
     }
@@ -1071,9 +1213,12 @@ class TickService extends LmsService
 
             $this->db->commit();
             return true;
-        } catch (\Exception $e) {
-            $this->db->rollBack();
-            $this->addError('system', $e->getMessage());
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log(sprintf('[LMS][TickService] updateRegulationThresholds failed: %s', $e->getMessage()));
+            $this->addError('system', 'Không thể lưu cấu hình quy chế do lỗi hệ thống.');
             return false;
         }
     }

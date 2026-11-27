@@ -262,7 +262,8 @@ if (!function_exists('lms_layout_open')) {
                             </div>
                             <div class="lms-dd-list" id="lms-notif-list"
                                  data-list-url="<?= e(lms_url('lms-thong-bao', 'unread')) ?>"
-                                 data-mark-read-url="<?= e(lms_url('lms-thong-bao', 'mark_read')) ?>">
+                                 data-mark-read-url="<?= e(lms_url('lms-thong-bao', 'mark_read')) ?>"
+                                 data-mark-all-read-url="<?= e(lms_url('lms-thong-bao', 'mark_all_read')) ?>">
                                 <div class="lms-dd-empty">Đang tải thông báo...</div>
                             </div>
                             <div class="lms-dd-footer">
@@ -348,6 +349,9 @@ if (!function_exists('lms_layout_close')) {
      */
     function lms_layout_close()
     {
+        $chatUser     = function_exists('lms_current_user') ? lms_current_user() : null;
+        $chatUserId   = is_array($chatUser) && !empty($chatUser['id']) ? (int) $chatUser['id'] : 0;
+        $chatUserRole = is_array($chatUser) && !empty($chatUser['role']) ? (string) $chatUser['role'] : '';
         ?>
                 </main>
             </div>
@@ -370,27 +374,120 @@ if (!function_exists('lms_layout_close')) {
             </footer>
         </div>
 
-        <!-- Chat widget placeholder (Phase 3+, không build logic) -->
-        <button type="button" class="lms-chat-fab" id="lms-chat-fab" aria-label="Hỗ trợ trực tuyến">
+        <!-- ============ Hệ thống Chat nội bộ (#lms-chat-fab) ============ -->
+        <button type="button" class="lms-chat-fab" id="lms-chat-fab" aria-label="Mở cửa sổ trò chuyện">
             <i class="fa-solid fa-comment-dots"></i>
+            <span class="lms-chat-fab-badge" id="lms-chat-fab-badge" hidden>0</span>
         </button>
-        <div class="lms-chat-popover" id="lms-chat-popover">
-            <strong>Hỗ trợ trực tuyến</strong>
-            <p class="mb-0 mt-2 text-muted" style="font-size:.85rem;">
-                Tính năng chat đang được phát triển và sẽ ra mắt sớm. Vui lòng gọi
-                <strong>0903861248</strong> nếu cần hỗ trợ gấp.
-            </p>
+
+        <div class="lms-chat-window" id="lms-chat-window" hidden
+             data-user-id="<?= $chatUserId ?>"
+             data-user-role="<?= e($chatUserRole) ?>"
+             data-ws-token-url="<?= e(lms_url('lms-chat', 'ws_token')) ?>"
+             data-unread-url="<?= e(lms_url('lms-chat', 'unread_summary')) ?>"
+             data-rooms-url="<?= e(lms_url('lms-chat', 'rooms')) ?>"
+             data-messages-url="<?= e(lms_url('lms-chat', 'messages')) ?>"
+             data-sync-url="<?= e(lms_url('lms-chat', 'sync')) ?>"
+             data-open-url="<?= e(lms_url('lms-chat', 'open_with')) ?>"
+             data-send-url="<?= e(lms_url('lms-chat', 'send')) ?>"
+             data-read-url="<?= e(lms_url('lms-chat', 'mark_read')) ?>"
+             data-file-url="<?= e(lms_url('lms-chat', 'file')) ?>">
+
+            <div class="lms-chat-header">
+                <div class="lms-chat-header-title">
+                    Chat <span class="lms-chat-header-count">(<span id="lms-chat-header-count">0</span>)</span>
+                </div>
+                <div class="lms-chat-header-actions">
+                    <button type="button" class="lms-chat-hdr-btn" id="lms-chat-toggle-sidebar"
+                            title="Thu gọn / Mở rộng danh sách" aria-label="Thu gọn / Mở rộng danh sách">
+                        <i class="fa-solid fa-arrow-right-to-bracket"></i>
+                    </button>
+                    <button type="button" class="lms-chat-hdr-btn" id="lms-chat-minimize"
+                            title="Thu nhỏ cửa sổ chat" aria-label="Thu nhỏ cửa sổ chat">
+                        <i class="fa-solid fa-chevron-down"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="lms-chat-body">
+                <!-- Cột trái: Danh sách hội thoại -->
+                <div class="lms-chat-sidebar" id="lms-chat-sidebar">
+                    <div class="lms-chat-toolbar">
+                        <div class="lms-chat-search-wrap">
+                            <input type="search" id="lms-chat-search" class="lms-chat-search-input"
+                                   placeholder="Tìm kiếm ..." aria-label="Tìm kiếm hội thoại">
+                            <i class="fa-solid fa-magnifying-glass lms-chat-search-icon"></i>
+                        </div>
+                        <select id="lms-chat-filter" class="lms-chat-filter-select" aria-label="Lọc hội thoại">
+                            <option value="all">Tất cả</option>
+                            <option value="unread">Chưa đọc</option>
+                        </select>
+                    </div>
+                    <div class="lms-chat-room-list" id="lms-chat-room-list" role="listbox" aria-label="Danh sách hội thoại">
+                        <div class="lms-chat-empty-rooms">Đang tải danh sách...</div>
+                    </div>
+                </div>
+
+                <!-- Cột phải: Khung hội thoại chính -->
+                <div class="lms-chat-main" id="lms-chat-main">
+                    <div class="lms-chat-conv-header" id="lms-chat-conv-header">
+                        <button type="button" class="lms-chat-back-btn d-md-none" id="lms-chat-back-btn" aria-label="Quay lại danh sách">
+                            <i class="fa-solid fa-arrow-left"></i>
+                        </button>
+                        <div class="lms-chat-conv-info">
+                            <div class="lms-chat-conv-title" id="lms-chat-peer-title">Chọn cuộc trò chuyện</div>
+                            <div class="lms-chat-conv-sub" id="lms-chat-peer-subtitle"></div>
+                        </div>
+                    </div>
+
+                    <div class="lms-chat-messages" id="lms-chat-messages">
+                        <div class="lms-chat-placeholder">
+                            <i class="fa-regular fa-comments"></i>
+                            <p>Chọn một cuộc hội thoại ở bên trái để bắt đầu nhắn tin</p>
+                        </div>
+                    </div>
+
+                    <form class="lms-chat-composer" id="lms-chat-composer" autocomplete="off">
+                        <div class="lms-chat-file-preview" id="lms-chat-file-preview" hidden></div>
+                        <textarea id="lms-chat-input" class="lms-chat-input" rows="2" maxlength="2000"
+                                  placeholder="Nhập nội dung tin nhắn..." disabled></textarea>
+                        <div class="lms-chat-composer-bar">
+                            <div class="lms-chat-tools">
+                                <div class="lms-chat-emoji-wrap">
+                                    <button type="button" class="lms-chat-tool-btn" id="lms-chat-emoji-btn"
+                                            title="Chèn biểu tượng cảm xúc" aria-label="Chèn biểu tượng cảm xúc" disabled>
+                                        <i class="fa-regular fa-face-smile"></i>
+                                    </button>
+                                    <div class="lms-chat-emoji-popover" id="lms-chat-emoji-popover" hidden></div>
+                                </div>
+
+                                <button type="button" class="lms-chat-tool-btn" id="lms-chat-img-btn"
+                                        title="Đính kèm hình ảnh (JPG, PNG, WEBP ≤ 10MB)" aria-label="Đính kèm hình ảnh" disabled>
+                                    <i class="fa-regular fa-image"></i>
+                                </button>
+                                <input type="file" id="lms-chat-img-input"
+                                       accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple hidden>
+
+                                <button type="button" class="lms-chat-tool-btn" id="lms-chat-file-btn"
+                                        title="Đính kèm tài liệu (PDF, DOCX, XLSX ≤ 10MB)" aria-label="Đính kèm tài liệu" disabled>
+                                    <i class="fa-solid fa-paperclip"></i>
+                                </button>
+                                <input type="file" id="lms-chat-file-input"
+                                       accept=".pdf,.docx,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple hidden>
+                            </div>
+                            <button type="submit" class="lms-chat-send-btn" id="lms-chat-send-btn"
+                                    title="Gửi tin nhắn (Enter)" aria-label="Gửi tin nhắn" disabled>
+                                <i class="fa-regular fa-paper-plane"></i>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </div>
 
         <?php lms_footer_assets(); ?>
         <script src="<?= e(lms_asset_url('js/lms-notif.js')) ?>"></script>
-        <script>
-            (function ($) {
-                $('#lms-chat-fab').on('click', function () {
-                    $('#lms-chat-popover').toggleClass('show');
-                });
-            })(jQuery);
-        </script>
+        <script src="<?= e(lms_asset_url('js/lms-chat.js')) ?>"></script>
         </body>
         </html>
         <?php

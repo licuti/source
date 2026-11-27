@@ -28,14 +28,6 @@ $fmtMoney = function ($v) {
                 'readonly' => true,
                 'bare'     => true,
             )); ?>
-            <div class="d-flex flex-wrap gap-3 mt-1 small">
-                <span class="text-success fw-semibold">
-                    Đã thanh toán: <?= e($fmtMoney(isset($summary['da_thanh_toan']) ? $summary['da_thanh_toan'] : 0)) ?> đ
-                </span>
-                <span class="text-warning-emphasis fw-semibold">
-                    Chờ thanh toán: <?= e($fmtMoney(isset($summary['cho_thanh_toan']) ? $summary['cho_thanh_toan'] : 0)) ?> đ
-                </span>
-            </div>
         </div>
     </div>
 
@@ -97,17 +89,16 @@ $fmtMoney = function ($v) {
     <table class="table table-bordered align-middle text-center lms-table mb-0">
         <thead class="table-light">
             <tr>
-                <th style="width: 18%;">Ngày</th>
-                <th style="width: 18%;">Học viên</th>
-                <th style="width: 15%;">Số tiền</th>
+                <th style="width: 20%;">Ngày</th>
+                <th style="width: 20%;">Học viên</th>
+                <th style="width: 18%;">Số tiền</th>
                 <th>Nội dung</th>
-                <th style="width: 16%;">Trạng thái</th>
             </tr>
         </thead>
         <tbody>
             <?php if (empty($transactions)): ?>
                 <tr>
-                    <td colspan="5" class="text-center py-4 text-muted">
+                    <td colspan="4" class="text-center py-4 text-muted">
                         Chưa có giao dịch nào trong khoảng thời gian đã chọn.
                     </td>
                 </tr>
@@ -115,7 +106,6 @@ $fmtMoney = function ($v) {
                 <?php foreach ($transactions as $t): ?>
                     <?php
                     $amount   = (float) $t['amount'];
-                    $txStatus = isset($t['status']) ? (string) $t['status'] : 'draft';
                     ?>
                     <tr>
                         <td class="text-nowrap"><?= e(lpdv_time_label($t)) ?></td>
@@ -124,16 +114,6 @@ $fmtMoney = function ($v) {
                             <?= $amount < 0 ? '- ' : '+' ?><?= e($fmtMoney(abs($amount))) ?>
                         </td>
                         <td class="text-wrap"><?= e(lpdv_description($t)) ?></td>
-                        <td class="text-nowrap">
-                            <?php if ($txStatus === 'paid'): ?>
-                                <span class="badge bg-success">Đã thanh toán</span>
-                                <?php if (!empty($t['paid_at'])): ?>
-                                    <div class="small text-muted mt-1"><?= e(substr((string) $t['paid_at'], 0, 10)) ?></div>
-                                <?php endif; ?>
-                            <?php else: ?>
-                                <span class="badge bg-warning text-dark">Chờ thanh toán</span>
-                            <?php endif; ?>
-                        </td>
                     </tr>
                 <?php endforeach; ?>
             <?php endif; ?>

@@ -39,7 +39,7 @@ class AdminReportServiceTest extends LmsTestCase
             'name' => 'Report class',
             'student_ids' => array($this->studentId),
             'schedules' => array(array('day' => 2, 'start' => '17:00', 'end' => '18:00')),
-            'start_date' => date('Y-m-d', strtotime('-2 weeks')),
+            'start_date' => date('Y-m-d', strtotime('+1 week')),
         ));
         $this->assertNotNull($this->classId);
         $this->db->insert('db_lms_sessions', array(

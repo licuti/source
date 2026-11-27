@@ -242,6 +242,94 @@ class LibraryService extends LmsService
     }
 
     /**
+     * Danh sách tên miền ngoài được phép liên kết / redirect trong thư viện tài liệu (REMAIN-SEC-07).
+     */
+    const ALLOWED_EXTERNAL_HOSTS = array(
+        'masterstudy.edu.vn',
+        'drive.google.com',
+        'docs.google.com',
+        'onedrive.live.com',
+        '1drv.ms',
+        'dropbox.com',
+        'www.dropbox.com',
+        'youtube.com',
+        'www.youtube.com',
+        'youtu.be',
+        'example.com',
+        'cdn.example.com',
+    );
+
+    /**
+     * Kiểm tra URL ngoài có thuộc allowlist domain hợp lệ để redirect hay không (REMAIN-SEC-07).
+     *
+     * @param string $url
+     * @return bool
+     */
+    public static function isAllowedExternalRedirectUrl($url)
+    {
+        $url = trim((string) $url);
+        if (!preg_match('#^https?://[^\s]+$#i', $url)) {
+            return false;
+        }
+        $parts = parse_url($url);
+        if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+            return false;
+        }
+        if (!empty($parts['user']) || !empty($parts['pass'])) {
+            return false;
+        }
+        $scheme = strtolower((string) $parts['scheme']);
+        if (!in_array($scheme, array('http', 'https'), true)) {
+            return false;
+        }
+        $host = strtolower(rtrim((string) $parts['host'], '.'));
+        $allowed = self::ALLOWED_EXTERNAL_HOSTS;
+        $envHosts = getenv('LMS_LIBRARY_ALLOWED_HOSTS');
+        if (is_string($envHosts) && trim($envHosts) !== '') {
+            foreach (explode(',', $envHosts) as $eh) {
+                $eh = strtolower(trim($eh));
+                if ($eh !== '') {
+                    $allowed[] = $eh;
+                }
+            }
+        }
+        foreach ($allowed as $domain) {
+            $domain = strtolower(trim((string) $domain));
+            if ($domain === '') {
+                continue;
+            }
+            if ($host === $domain || substr($host, -(strlen($domain) + 1)) === '.' . $domain) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * SEC-05 / REMAIN-SEC-07: chỉ chấp nhận http(s):// thuộc allowlist domain hoặc đường dẫn tương đối an toàn
+     * trong thư mục thư viện ((uploads/)?library/...) - không scheme nguy hiểm (javascript:, data:),
+     * không protocol-relative //, không '..'.
+     *
+     * @param string $url
+     * @return bool
+     */
+    public static function isSafeFileUrl($url)
+    {
+        $url = trim((string) $url);
+        if ($url === '' || preg_match('/[\x00-\x1F\x7F]/', $url)) {
+            return false;
+        }
+        if (strpos($url, '//') === 0 || strpos($url, '\\') !== false || strpos($url, '..') !== false) {
+            return false;
+        }
+        if (preg_match('#^https?://[^\s]+$#i', $url)) {
+            return self::isAllowedExternalRedirectUrl($url);
+        }
+        // Đường dẫn tương đối: chỉ cho phép trong thư mục thư viện (uploads/library/ hoặc library/)
+        return (bool) preg_match('#^(uploads/)?library/[A-Za-z0-9_./-]+$#i', $url);
+    }
+
+    /**
      * Thêm file thư viện mới (sau khi đã upload file lên disk qua lms_upload.php).
      *
      * @param array $data file_url (required), file_type, title, description,
@@ -263,6 +351,10 @@ class LibraryService extends LmsService
         $fileUrl = isset($data['file_url']) ? trim((string) $data['file_url']) : '';
         if ($fileUrl === '') {
             $this->addError('file_url', 'Đường dẫn file là bắt buộc.');
+            return null;
+        }
+        if (!self::isSafeFileUrl($fileUrl)) {
+            $this->addError('file_url', 'URL tài liệu không hợp lệ (chỉ chấp nhận http(s):// hoặc đường dẫn nội bộ).');
             return null;
         }
 
@@ -388,7 +480,10 @@ class LibraryService extends LmsService
         $fileUrl = isset($data['file_url']) && trim((string) $data['file_url']) !== ''
             ? trim((string) $data['file_url'])
             : (string) $before['file_url'];
-
+        if (!self::isSafeFileUrl($fileUrl)) {
+            $this->addError('file_url', 'URL tài liệu không hợp lệ (chỉ chấp nhận http(s):// hoặc đường dẫn nội bộ).');
+            return false;
+        }
         $fileSizeBytes = array_key_exists('file_size_bytes', $data)
             ? ($data['file_size_bytes'] !== null ? (int) $data['file_size_bytes'] : null)
             : ($before['file_size_bytes'] !== null ? (int) $before['file_size_bytes'] : null);

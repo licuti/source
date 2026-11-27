@@ -1,6 +1,6 @@
 /* ==========================================================================
    LMS — Chuông thông báo (T10).
-   - Mở dropdown → load danh sách chưa đọc qua AJAX (GET .../lms-thong-bao/unread)
+   - Mở dropdown → load danh sách, tự động đánh dấu đã xem/đã đọc và xoá badge
    - Click "Đánh dấu tất cả đã đọc" → POST (CSRF kèm theo LMS.post)
    - Click 1 thông báo → đánh dấu đã đọc rồi mở link (nếu có)
    Endpoint: module ẩn lms-thong-bao (router đảm nhiệm auth gate + CSRF + quyền).
@@ -66,20 +66,39 @@
         $('#lms-notif-list').html(html);
     }
 
-    function loadList() {
+    function loadList(markSeenOnOpen) {
         if (!LMS.notif.urls.list) {
             return;
         }
+        // Giữ lại nội dung cũ nếu có, chỉ hiện loading khi danh sách trống
+        if (!$('#lms-notif-list .lms-dd-item').length) {
+            $('#lms-notif-list').html('<div class="lms-dd-empty">Đang tải thông báo...</div>');
+        }
+
         LMS.ajax(LMS.notif.urls.list, { method: 'GET', cache: false })
             .done(function (res) {
                 if (res && res.ok) {
                     renderItems(res.items);
-                    updateBadge(res.unread);
                     LMS.notif.loaded = true;
+
+                    if (markSeenOnOpen) {
+                        // Tự động xoá badge và đồng bộ đã đọc về database
+                        updateBadge(0);
+                        if (res.unread > 0 && LMS.notif.urls.markAllRead) {
+                            LMS.post(LMS.notif.urls.markAllRead, {})
+                                .done(function () {
+                                    updateBadge(0);
+                                });
+                        }
+                    } else {
+                        updateBadge(res.unread);
+                    }
                 }
             })
             .fail(function () {
-                $('#lms-notif-list').html('<div class="lms-dd-empty">Không tải được thông báo.</div>');
+                if (!$('#lms-notif-list .lms-dd-item').length) {
+                    $('#lms-notif-list').html('<div class="lms-dd-empty">Không tải được thông báo.</div>');
+                }
             });
     }
 
@@ -91,29 +110,57 @@
                 }
             })
             .always(function () {
-                if (link) {
+                if (link && link !== '#' && link !== 'javascript:;') {
                     window.location.href = link;
                 }
             });
     }
 
+    function onDropdownOpen() {
+        // Xoá badge số đếm ngay khi mở chuông
+        updateBadge(0);
+        // Tải danh sách và tự động đánh dấu đã đọc
+        loadList(true);
+    }
+
     $(function () {
         // URL endpoint từ layout
-        LMS.notif.urls.list = $('#lms-notif-list').data('list-url');
-        LMS.notif.urls.markRead = $('#lms-notif-list').data('mark-read-url');
-        LMS.notif.urls.markAllRead = $('.lms-mark-all-read').data('url');
+        var $list = $('#lms-notif-list');
+        LMS.notif.urls.list = $list.data('list-url');
+        LMS.notif.urls.markRead = $list.data('mark-read-url');
+        LMS.notif.urls.markAllRead = $list.data('mark-all-read-url') || $('.lms-mark-all-read').data('url');
 
-        // Mở dropdown → load danh sách
-        $(document).on('click', '#lms-notif-btn', function () {
-            if (!LMS.notif.loaded) {
-                loadList();
+        var openDebounce = null;
+        function triggerOpen() {
+            if (openDebounce) {
+                clearTimeout(openDebounce);
+            }
+            openDebounce = setTimeout(function () {
+                onDropdownOpen();
+            }, 10);
+        }
+
+        // Mở dropdown qua custom event lms:dropdown:opened
+        $(document).on('lms:dropdown:opened', function (e) {
+            if ($(e.target).find('#lms-notif-btn').length || $(e.target).attr('id') === 'lms-notif-btn') {
+                triggerOpen();
             }
         });
 
-        // Đánh dấu tất cả đã đọc
+        // Mở dropdown qua click nút chuông
+        $(document).on('click', '#lms-notif-btn', function () {
+            setTimeout(function () {
+                var $dd = $('#lms-notif-btn').closest('.lms-dropdown');
+                if ($dd.hasClass('open')) {
+                    triggerOpen();
+                }
+            }, 15);
+        });
+
+        // Đánh dấu tất cả đã đọc (nút bấm tay)
         $(document).on('click', '.lms-mark-all-read', function (e) {
             e.preventDefault();
-            var url = $(this).data('url');
+            var url = $(this).data('url') || LMS.notif.urls.markAllRead;
             if (!url) {
                 return;
             }
@@ -121,8 +168,10 @@
                 .done(function (res) {
                     if (res && res.ok) {
                         updateBadge(0);
-                        LMS.notif.loaded = false;
-                        loadList();
+                        $('.lms-dd-item.lms-unread').removeClass('lms-unread');
+                        $('.lms-unread-row').removeClass('lms-unread-row').css('background', '');
+                        $('.lms-badge-primary').remove();
+                        $('.lms-alert-banner').fadeOut();
                         LMS.toast('success', 'Đã đánh dấu tất cả thông báo là đã đọc.');
                     }
                 })
@@ -131,7 +180,7 @@
                 });
         });
 
-        // Click 1 thông báo → đánh dấu đã đọc + mở link
+        // Click 1 thông báo trong dropdown → đánh dấu đã đọc + mở link
         $(document).on('click', '.lms-dd-item[data-notif-id]', function (e) {
             e.preventDefault();
             var $item = $(this);
@@ -139,6 +188,17 @@
             var notifId = $item.data('notif-id');
             $item.removeClass('lms-unread');
             markRead(notifId, link);
+        });
+
+        // Click 1 thông báo trên trang danh sách đầy đủ
+        $(document).on('click', '.lms-notif-link[data-notif-id]', function (e) {
+            var $item = $(this);
+            var link = $item.attr('href');
+            var notifId = $item.data('notif-id');
+            if (notifId && LMS.notif.urls.markRead) {
+                e.preventDefault();
+                markRead(notifId, link);
+            }
         });
     });
 })(jQuery);

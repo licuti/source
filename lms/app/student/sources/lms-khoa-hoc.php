@@ -58,12 +58,14 @@ switch ($action) {
  */
 function lmkh_submission_label($status)
 {
-    $map = array(
-        'not_submitted'     => array('Chưa nộp BTVN', 'lms-badge-danger'),
-        'submitted_on_time' => array('Đã nộp đúng hạn', 'lms-badge-success'),
-        'submitted_late'    => array('Đã nộp trễ hạn', 'lms-badge-danger'),
-    );
-    return isset($map[$status]) ? $map[$status] : array((string) $status, 'lms-badge-secondary');
+    $def = \LmsEnum::definition('hw_submission_statuses', $status);
+    if ($def === null) {
+        if ($status !== '' && $status !== null) {
+            error_log('[LMS] Unknown submission status: ' . (string) $status);
+        }
+        return array('Không xác định', 'lms-badge-secondary');
+    }
+    return array($def['label'], $def['badge']);
 }
 
 /**
@@ -121,25 +123,7 @@ function lmkh_hw_redirect($session)
  */
 function lmkh_prepare_sessions(\Lms\StudentCourseService $svc, array &$sessions)
 {
-    $today = date('Y-m-d');
-    foreach ($sessions as $i => $s) {
-        $future = strcmp((string) $s['session_date'], $today) > 0;
-        $deadline = $svc->hwDeadline($s);
-        $cd = $svc->deadlineCountdown($deadline);
-
-        $sessions[$i]['is_future'] = $future;
-        $sessions[$i]['is_open'] = !$future;
-        $sessions[$i]['deadline'] = $deadline;
-        $sessions[$i]['deadline_label'] = $deadline !== null
-            ? date('H:i d/m/Y', strtotime($deadline))
-            : '';
-        $sessions[$i]['deadline_text'] = $cd['text'];
-        $sessions[$i]['deadline_overdue'] = $cd['overdue'];
-        $sessions[$i]['hw_label'] = lmkh_submission_label(
-            isset($s['hw_submission_status']) ? (string) $s['hw_submission_status'] : 'not_submitted'
-        );
-        $sessions[$i]['graded'] = !empty($s['hw_graded_at']);
-    }
+    $svc->prepareSessionsForView($sessions);
 }
 
 // ===================== Action: man (danh sách lớp + lộ trình) =====================
@@ -167,23 +151,44 @@ function lmkh_list()
     );
     $studentGrade = isset($studentRow['grade']) ? trim((string) $studentRow['grade']) : '';
 
+    // Preload BTVN mới nhất theo danh sách lớp (BASE-PERF-03) để tránh N+1 query
+    $classIds = array_values(array_unique(array_filter(array_map('intval', array_column($classes, 'id')))));
+    $hwByClass = array();
+    if (!empty($classIds)) {
+        $ph = implode(',', array_fill(0, count($classIds), '?'));
+        $hwRows = $d->safeFetch(
+            'select s.class_id, s.cycle_id, s.session_date, s.hw_content, ss.hw_submitted_at, ss.hw_graded_at'
+            . ' from db_lms_sessions s'
+            . ' left join db_lms_session_students ss'
+            . '   on ss.session_id = s.id and ss.student_id = ?'
+            . " where s.class_id in ({$ph})"
+            . '   and s.hw_content is not null and s.hw_content <> \'\''
+            . ' order by s.class_id asc, s.session_date desc, s.start_time desc, s.id desc',
+            array_merge(array($studentId), $classIds)
+        );
+        $classCycleMap = array();
+        foreach ($classes as $c) {
+            $classCycleMap[(int) $c['id']] = isset($c['cycle_id']) ? (int) $c['cycle_id'] : 0;
+        }
+        foreach ($hwRows as $hr) {
+            $cid = (int) $hr['class_id'];
+            $reqCycle = isset($classCycleMap[$cid]) ? $classCycleMap[$cid] : 0;
+            if ($reqCycle > 0 && (int) $hr['cycle_id'] !== $reqCycle) {
+                continue;
+            }
+            if (!isset($hwByClass[$cid])) {
+                $hwByClass[$cid] = $hr;
+            }
+        }
+    }
+
     foreach ($classes as $i => $class) {
         $classId = (int) $class['id'];
-        $cycleId = isset($class['cycle_id']) ? (int) $class['cycle_id'] : 0;
 
         $classes[$i]['schedule_rows'] = isset($scheduleMap[$classId]) ? $scheduleMap[$classId] : array();
         $classes[$i]['grade'] = $studentGrade;
 
-        $hwRow = $d->safeFetchOne(
-            'select s.session_date, s.hw_content, ss.hw_submitted_at, ss.hw_graded_at'
-            . ' from db_lms_sessions s'
-            . ' left join db_lms_session_students ss'
-            . '   on ss.session_id = s.id and ss.student_id = ?'
-            . ' where s.class_id = ? and (s.cycle_id = ? or ? = 0)'
-            . '   and s.hw_content is not null and s.hw_content <> \'\''
-            . ' order by s.session_date desc, s.start_time desc limit 1',
-            array($studentId, $classId, $cycleId, $cycleId)
-        );
+        $hwRow = isset($hwByClass[$classId]) ? $hwByClass[$classId] : array();
 
         if (empty($hwRow)) {
             $classes[$i]['hw_label'] = 'Giáo viên chưa giao BTVN';
@@ -325,11 +330,15 @@ function lmkh_submit_hw()
 
     $files = isset($_FILES['hw_files']) ? $_FILES['hw_files'] : null;
     $replace = !empty($_POST['replace_files']);
+    $opts = lmkh_save_opts();
+    if (isset($_POST['remove_hw_files']) && is_array($_POST['remove_hw_files'])) {
+        $opts['remove_files'] = $_POST['remove_hw_files'];
+    }
 
-    $ok = $svc->submitHomework($sessionId, $studentId, $files, $replace, lmkh_save_opts());
+    $ok = $svc->submitHomework($sessionId, $studentId, $files, $replace, $opts);
 
     if ($ok) {
-        lms_flash('success', 'Đã nộp bài tập về nhà.');
+        lms_flash('success', 'Đã lưu bài tập về nhà thành công.');
     } else {
         $errors = $svc->errors();
         lms_flash('error', !empty($errors) ? reset($errors) : 'Không thể nộp bài tập về nhà.');

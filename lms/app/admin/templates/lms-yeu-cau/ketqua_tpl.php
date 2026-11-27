@@ -247,9 +247,9 @@ if (!empty($tests) && is_array($tests)) {
                             'label'          => 'File chấm / nhận xét (tùy chọn)',
                             'existing'       => $feedbackFiles,
                             'existing_label' => 'Đã tải lên',
-                            'max_files'      => 4,
-                            'max_size_mb'    => 20,
-                            'hint'           => 'Kéo thả hoặc chọn tối đa 4 tệp · ≤ 20MB/tệp',
+                            'max_files'      => 50,
+                            'max_size_mb'    => 50,
+                            'hint'           => 'Kéo thả hoặc chọn tối đa 50 tệp · ≤ 50MB/tệp',
                             'browse_text'    => 'chọn file chấm',
                         )); ?>
 

@@ -13,29 +13,17 @@ namespace Lms;
 
 class StudentCourseService extends LmsService
 {
-    /** Trạng thái nộp BTVN (db_lms_session_students.hw_submission_status). */
-    const HW_SUBMISSION_STATUS = array(
-        'not_submitted'     => 'Chưa nộp BTVN',
-        'submitted_on_time' => 'Đã nộp đúng hạn',
-        'submitted_late'    => 'Đã nộp trễ hạn',
-    );
+    /** Trạng thái nộp BTVN (db_lms_session_students.hw_submission_status) — SSOT từ \LmsEnum. */
+    const HW_SUBMISSION_STATUS = \LmsEnum::HW_SUBMISSION_STATUSES;
 
-    /** Trạng thái nộp test (db_lms_test_submissions.submission_status). */
-    const TEST_SUBMISSION_STATUS = array(
-        'not_submitted'     => 'Chưa nộp bài',
-        'submitted_on_time' => 'Đã nộp đúng hạn',
-        'submitted_late'    => 'Đã nộp trễ hạn',
-    );
+    /** Trạng thái nộp test (db_lms_test_submissions.submission_status) — SSOT từ \LmsEnum. */
+    const TEST_SUBMISSION_STATUS = \LmsEnum::TEST_SUBMISSION_STATUSES;
 
-    /** Trạng thái bài test (db_lms_tests.status). */
-    const TEST_STATUS = array(
-        'draft'     => 'Bản nháp',
-        'published' => 'Đã đăng',
-        'closed'    => 'Đã đóng',
-    );
+    /** Trạng thái bài test (db_lms_tests.status) — SSOT từ \LmsEnum. */
+    const TEST_STATUS = \LmsEnum::TEST_STATUSES;
 
-    /** Số file nộp tối đa (mockup STU-03: 4 ô upload). */
-    const MAX_FILES = 5;
+    /** Số file nộp tối đa (mở rộng lên 50 file). */
+    const MAX_FILES = 50;
 
     /**
      * Danh sách lớp HV đang học (kèm % hoàn thành).
@@ -53,7 +41,8 @@ class StudentCourseService extends LmsService
 
         $rows = $this->db->safeFetch(
             'select c.id, c.name, c.class_code, c.class_type, c.subject_id,'
-            . ' coalesce(cc.id, 0) as cycle_id, coalesce(cc.total_sessions, c.total_sessions) as total_sessions,'
+            . ' coalesce(cc.id, 0) as cycle_id, cc.status as cycle_status,'
+            . ' coalesce(cc.total_sessions, c.total_sessions) as total_sessions,'
             . ' coalesce(cc.remaining_sessions, c.remaining_sessions) as remaining_sessions,'
             . ' coalesce(cc.start_date, c.start_date) as start_date,'
             . ' sub.name as subject_name,'
@@ -65,9 +54,15 @@ class StudentCourseService extends LmsService
             . ' join db_lms_classes c on c.id = cc.class_id and c.deleted_at is null'
             . ' left join db_lms_subjects sub on sub.id = c.subject_id'
             . ' left join db_lms_teachers t on t.user_id = cc.teacher_id'
-            . ' where cs.student_id = ? and cc.status = ? and c.status = ?'
+            . ' where cs.student_id = ? and c.status = ?'
+            . ' and cc.id = ('
+            . '   select cc2.id from db_lms_course_cycles cc2'
+            . '   where cc2.class_id = c.id and cc2.status in (?, ?)'
+            . '   order by case when cc2.status = ? then 0 else 1 end, cc2.cycle_no desc, cc2.id desc'
+            . '   limit 1'
+            . ' )'
             . ' order by sub.name, c.name',
-            array('active', 'active', $studentId, 'active', 'active')
+            array('active', 'active', $studentId, 'active', 'active', 'completed', 'active')
         );
 
         foreach ($rows as $i => $row) {
@@ -99,7 +94,7 @@ class StudentCourseService extends LmsService
 
         $row = $this->db->safeFetchOne(
             'select c.id, c.name, c.class_code, c.class_type, c.subject_id,'
-            . ' cc.teacher_id, cc.id as cycle_id,'
+            . ' cc.teacher_id, cc.id as cycle_id, cc.status as cycle_status,'
             . ' coalesce(cc.total_sessions, c.total_sessions) as total_sessions,'
             . ' coalesce(cc.remaining_sessions, c.remaining_sessions) as remaining_sessions,'
             . ' cc.hw_deadline_time, cc.hw_check_hours,'
@@ -112,9 +107,10 @@ class StudentCourseService extends LmsService
             . ' join db_lms_classes c on c.id = cc.class_id and c.deleted_at is null'
             . ' left join db_lms_subjects sub on sub.id = c.subject_id'
             . ' left join db_lms_teachers t on t.user_id = cc.teacher_id'
-            . ' where cc.class_id = ? and cs.student_id = ? and cc.status = ?'
+            . ' where cc.class_id = ? and cs.student_id = ? and cc.status in (?, ?)'
+            . ' order by case when cc.status = ? then 0 else 1 end, cc.cycle_no desc, cc.id desc'
             . ' limit 1',
-            array('active', 'active', $classId, $studentId, 'active')
+            array('active', 'active', $classId, $studentId, 'active', 'completed', 'active')
         );
         if (empty($row) || !is_array($row)) {
             return null;
@@ -153,7 +149,7 @@ class StudentCourseService extends LmsService
             return array('topics' => array(), 'tests' => array());
         }
 
-        $cycleId = $this->resolveActiveCycleId($classId);
+        $cycleId = $this->resolveViewableCycleId($classId);
         if ($cycleId > 0) {
             $topics = $this->db->safeFetch(
                 'select t.id, t.subject_id, t.name, t.content, t.test_file_url, t.minitest_file_url,'
@@ -200,9 +196,9 @@ class StudentCourseService extends LmsService
         $sessions = $this->db->safeFetch(
             'select id, topic_id, topic_ids, session_date, status'
             . ' from db_lms_sessions'
-            . ' where class_id = ? and session_date <= ? and status <> ?'
+            . ' where class_id = ? and session_date <= ? and status = ?'
             . ($cycleId > 0 ? ' and (cycle_id = ? or cycle_id is null)' : ''),
-            $cycleId > 0 ? array($classId, $today, 'cancelled', $cycleId) : array($classId, $today, 'cancelled')
+            $cycleId > 0 ? array($classId, $today, 'finished', $cycleId) : array($classId, $today, 'finished')
         );
         $doneCount = array();
         foreach ($sessions as $s) {
@@ -346,6 +342,7 @@ class StudentCourseService extends LmsService
             return array();
         }
 
+        $cycleId = $this->resolveViewableCycleId($classId);
         $rows = $this->db->safeFetch(
             'select te.id, te.topic_id, te.test_type, te.title, te.test_file_url,'
             . ' te.deadline, te.status, te.max_score,'
@@ -358,10 +355,10 @@ class StudentCourseService extends LmsService
             . ' left join db_lms_test_submissions ts'
             . ' on ts.test_id = te.id and ts.student_id = ?'
             . ' where te.class_id = ? and te.topic_id = ?'
-            . ($this->resolveActiveCycleId($classId) > 0 ? ' and (te.cycle_id = ? or te.cycle_id is null)' : '')
+            . ($cycleId > 0 ? ' and (te.cycle_id = ? or te.cycle_id is null)' : '')
             . ' order by te.test_type, te.deadline, te.id',
-            $this->resolveActiveCycleId($classId) > 0
-                ? array($studentId, $classId, $topicId, $this->resolveActiveCycleId($classId))
+            $cycleId > 0
+                ? array($studentId, $classId, $topicId, $cycleId)
                 : array($studentId, $classId, $topicId)
         );
 
@@ -406,6 +403,7 @@ class StudentCourseService extends LmsService
             return array();
         }
 
+        $cycleId = $this->resolveViewableCycleId($classId);
         $rows = $this->db->safeFetch(
             'select s.id, s.class_id, s.session_date, s.start_time, s.end_time,'
             . ' s.lesson_summary, s.hw_content, s.hw_deadline, s.hw_attached_files,'
@@ -418,10 +416,10 @@ class StudentCourseService extends LmsService
             . ' on ss.session_id = s.id and ss.student_id = ?'
             . ' where s.class_id = ?'
             . ' and ((case when s.topic_ids is not null and s.topic_ids != \'\' and json_valid(s.topic_ids) then json_contains(s.topic_ids, cast(? as char)) else 0 end = 1) or s.topic_id = ?)'
-            . ($this->resolveActiveCycleId($classId) > 0 ? ' and (s.cycle_id = ? or s.cycle_id is null)' : '')
+            . ($cycleId > 0 ? ' and (s.cycle_id = ? or s.cycle_id is null)' : '')
             . ' order by s.session_date, s.start_time',
-            $this->resolveActiveCycleId($classId) > 0
-                ? array($studentId, $classId, (string) $topicId, $topicId, $this->resolveActiveCycleId($classId))
+            $cycleId > 0
+                ? array($studentId, $classId, (string) $topicId, $topicId, $cycleId)
                 : array($studentId, $classId, (string) $topicId, $topicId)
         );
 
@@ -460,7 +458,7 @@ class StudentCourseService extends LmsService
             return array();
         }
 
-        $cycleId = $this->resolveActiveCycleId($classId);
+        $cycleId = $this->resolveViewableCycleId($classId);
 
         $sessions = $this->db->safeFetch(
             'select s.id, s.class_id, s.session_date, s.start_time, s.end_time,'
@@ -537,7 +535,7 @@ class StudentCourseService extends LmsService
         }
 
         $row = $this->db->safeFetchOne(
-            'select s.id, s.class_id, s.session_date, s.start_time, s.end_time,'
+            'select s.id, s.class_id, s.teacher_id, s.session_date, s.start_time, s.end_time,'
             . ' s.lesson_summary, s.hw_content, s.hw_deadline, s.hw_attached_files,'
             . ' s.status, s.topic_ids, s.topic_id,'
             . ' c.name as class_name, c.class_code, c.subject_id,'
@@ -548,26 +546,37 @@ class StudentCourseService extends LmsService
             . ' ss.teacher_feedback_files, ss.hw_graded_at, ss.grade, ss.status as ss_status'
             . ' from db_lms_sessions s'
             . ' join db_lms_classes c on c.id = s.class_id and c.deleted_at is null'
-            . ' join db_lms_course_cycles cc on cc.class_id = c.id and cc.status = ?'
+            . ' join db_lms_course_cycles cc on cc.class_id = c.id and cc.status in (?, ?)'
             . ' join db_lms_cycle_students cs'
             . ' on cs.cycle_id = cc.id and cs.student_id = ? and cs.status = ?'
             . ' left join db_lms_teachers t on t.user_id = cc.teacher_id'
             . ' left join db_lms_session_students ss'
             . ' on ss.session_id = s.id and ss.student_id = ?'
             . ' where s.id = ? and (s.cycle_id = cc.id or s.cycle_id is null)'
+            . ' order by case when s.cycle_id = cc.id then 0 else 1 end,'
+            . '          case when cc.status = ? then 0 else 1 end, cc.cycle_no desc, cc.id desc'
             . ' limit 1',
-            array('active', $studentId, 'active', $studentId, $sessionId)
+            array('active', 'completed', $studentId, 'active', $studentId, $sessionId, 'active')
         );
         if (empty($row) || !is_array($row)) {
             return null;
         }
 
-        $classTopicCount = (int) $this->db->count(
-            'db_lms_class_topics',
-            'class_id = ?',
-            array((int) $row['class_id'])
-        );
-        if ($classTopicCount > 0) {
+        $rowCycleId = isset($row['cycle_id']) ? (int) $row['cycle_id'] : 0;
+        $assignedTopicRows = array();
+        if ($rowCycleId > 0) {
+            $assignedTopicRows = $this->db->safeFetch(
+                'select topic_id from db_lms_cycle_topics where cycle_id = ?',
+                array($rowCycleId)
+            );
+        }
+        if (empty($assignedTopicRows)) {
+            $assignedTopicRows = $this->db->safeFetch(
+                'select topic_id from db_lms_class_topics where class_id = ?',
+                array((int) $row['class_id'])
+            );
+        }
+        if (!empty($assignedTopicRows)) {
             $sessionTopicIds = UserService::decodeJsonArray(
                 isset($row['topic_ids']) ? $row['topic_ids'] : array()
             );
@@ -576,11 +585,7 @@ class StudentCourseService extends LmsService
                 $sessionTopicIds[] = (int) $row['topic_id'];
             }
             if ($sessionTopicIds !== array()) {
-                $assignedTopicIds = $this->db->safeFetch(
-                    'select topic_id from db_lms_class_topics where class_id = ?',
-                    array((int) $row['class_id'])
-                );
-                $assignedTopicIds = array_map('intval', array_column($assignedTopicIds, 'topic_id'));
+                $assignedTopicIds = array_map('intval', array_column($assignedTopicRows, 'topic_id'));
                 if (array_intersect(array_map('intval', $sessionTopicIds), $assignedTopicIds) === array()) {
                     return null;
                 }
@@ -648,14 +653,16 @@ class StudentCourseService extends LmsService
             . ' ts.score_x, ts.score_y_percent, ts.graded_at'
             . ' from db_lms_tests te'
             . ' join db_lms_classes c on c.id = te.class_id and c.deleted_at is null'
-            . ' join db_lms_course_cycles cc on cc.class_id = c.id and cc.status = ?'
+            . ' join db_lms_course_cycles cc on cc.class_id = c.id and cc.status in (?, ?)'
             . ' join db_lms_cycle_students cs'
             . ' on cs.cycle_id = cc.id and cs.student_id = ? and cs.status = ?'
             . ' left join db_lms_test_submissions ts'
             . ' on ts.test_id = te.id and ts.student_id = ?'
             . ' where te.id = ? and (te.cycle_id = cc.id or te.cycle_id is null)'
+            . ' order by case when te.cycle_id = cc.id then 0 else 1 end,'
+            . '          case when cc.status = ? then 0 else 1 end, cc.cycle_no desc, cc.id desc'
             . ' limit 1',
-            array('active', $studentId, 'active', $studentId, $testId)
+            array('active', 'completed', $studentId, 'active', $studentId, $testId, 'active')
         );
         if (empty($row) || !is_array($row)) {
             return null;
@@ -682,7 +689,7 @@ class StudentCourseService extends LmsService
             return null;
         }
 
-        $cycleId = $this->resolveActiveCycleId($classId);
+        $cycleId = $this->resolveViewableCycleId($classId);
         if ($cycleId > 0) {
             $sql = 'select ct.topic_id as id, ct.max_sessions from db_lms_cycle_topics ct'
                 . ' join db_lms_cycle_student_topics cst'
@@ -715,11 +722,11 @@ class StudentCourseService extends LmsService
 
         $sessions = $this->db->safeFetch(
             'select topic_id, topic_ids from db_lms_sessions'
-            . ' where class_id = ? and session_date <= ? and status <> ?'
+            . ' where class_id = ? and session_date <= ? and status = ?'
             . ($cycleId > 0 ? ' and (cycle_id = ? or cycle_id is null)' : ''),
             $cycleId > 0
-                ? array($classId, date('Y-m-d'), 'cancelled', $cycleId)
-                : array($classId, date('Y-m-d'), 'cancelled')
+                ? array($classId, date('Y-m-d'), 'finished', $cycleId)
+                : array($classId, date('Y-m-d'), 'finished')
         );
         $done = 0;
         foreach ($sessions as $session) {
@@ -746,6 +753,24 @@ class StudentCourseService extends LmsService
         $row = $this->db->safeFetchOne(
             'select id from db_lms_course_cycles where class_id = ? and status = ? order by cycle_no desc limit 1',
             array((int) $classId, 'active')
+        );
+        return empty($row) ? 0 : (int) $row['id'];
+    }
+
+    /**
+     * Trả về chu kỳ hiện hành để HV xem (ưu tiên active mới nhất, fallback completed mới nhất).
+     * Không trả về chu kỳ cancelled.
+     *
+     * @param int $classId
+     * @return int
+     */
+    private function resolveViewableCycleId($classId)
+    {
+        $row = $this->db->safeFetchOne(
+            'select id from db_lms_course_cycles'
+            . ' where class_id = ? and status in (?, ?)'
+            . ' order by case when status = ? then 0 else 1 end, cycle_no desc, id desc limit 1',
+            array((int) $classId, 'active', 'completed', 'active')
         );
         return empty($row) ? 0 : (int) $row['id'];
     }
@@ -871,27 +896,49 @@ class StudentCourseService extends LmsService
             return false;
         }
 
+        // Không nộp được khi giáo viên đã chấm bài
+        if (!empty($session['hw_graded_at'])) {
+            $this->addError('session_id', 'Bài tập đã được giáo viên chấm, không thể nộp thêm hoặc thay đổi bài.');
+            return false;
+        }
+
         // Chỉ nộp được khi tới ngày học (mockup §13 L248)
         if (strcmp((string) $session['session_date'], date('Y-m-d')) > 0) {
             $this->addError('session_id', 'Buổi học chưa diễn ra. Bạn chỉ nộp được bài vào ngày học trở đi.');
             return false;
         }
 
-        if ($files === null || !is_array($files) || empty($files)) {
-            $this->addError('hw_files', 'Vui lòng chọn ít nhất 1 file bài làm.');
-            return false;
-        }
+        $removeList = isset($opts['remove_files']) && is_array($opts['remove_files'])
+            ? $opts['remove_files']
+            : array();
 
-        $existing = $replaceFiles
-            ? array()
-            : (isset($session['hw_submission_files']) ? $session['hw_submission_files'] : array());
+        $currentFiles = isset($session['hw_submission_files']) && is_array($session['hw_submission_files'])
+            ? $session['hw_submission_files']
+            : array();
+
+        if ($replaceFiles) {
+            $existing = array();
+            $toRemove = $currentFiles;
+        } else {
+            $existing = array();
+            $toRemove = array();
+            foreach ($currentFiles as $f) {
+                if (in_array($f, $removeList, true)) {
+                    $toRemove[] = $f;
+                } else {
+                    $existing[] = $f;
+                }
+            }
+        }
 
         // Đếm file mới hợp lệ để check trước khi lưu (tránh file mồ côi)
-        $newCount = $this->countUploadedFiles($files);
-        if ($newCount === 0) {
+        $newCount = ($files !== null && is_array($files)) ? $this->countUploadedFiles($files) : 0;
+
+        if (count($existing) + $newCount === 0) {
             $this->addError('hw_files', 'Vui lòng chọn ít nhất 1 file bài làm.');
             return false;
         }
+
         if (count($existing) + $newCount > self::MAX_FILES) {
             $this->addError(
                 'hw_files',
@@ -901,22 +948,45 @@ class StudentCourseService extends LmsService
             return false;
         }
 
-        $month = date('Ym', strtotime((string) $session['session_date']));
-        $saveOpts = array('maxFiles' => self::MAX_FILES);
-        if (!empty($opts['cli'])) {
-            $saveOpts['cli'] = true;
-        }
-        $res = lms_save_files($files, 'hw/' . $month, $saveOpts);
-        if (empty($res['ok'])) {
-            $this->addError('hw_files', $res['error'] !== '' ? $res['error'] : 'Không lưu được file bài làm.');
-            return false;
-        }
-        if ($res['paths'] === array()) {
-            $this->addError('hw_files', 'Vui lòng chọn ít nhất 1 file bài làm.');
-            return false;
+        $newPaths = array();
+        if ($newCount > 0) {
+            $month = date('Ym', strtotime((string) $session['session_date']));
+            $saveOpts = array(
+                'maxFiles' => self::MAX_FILES,
+                'maxSize'  => 50 * 1024 * 1024,
+            );
+            if (!empty($opts['cli'])) {
+                $saveOpts['cli'] = true;
+            }
+            $res = lms_save_files($files, 'hw/' . $month, $saveOpts);
+            if (empty($res['ok'])) {
+                $this->addError('hw_files', $res['error'] !== '' ? $res['error'] : 'Không lưu được file bài làm.');
+                return false;
+            }
+            if ($res['paths'] === array()) {
+                $this->addError('hw_files', 'Vui lòng chọn ít nhất 1 file bài làm.');
+                return false;
+            }
+            $newPaths = $res['paths'];
         }
 
-        $all = array_merge($existing, $res['paths']);
+        // Xoá các file cũ đã bị đánh dấu xoá khỏi disk
+        if (!empty($toRemove)) {
+            $uploadBase = lms_upload_dir();
+            if ($uploadBase !== null) {
+                foreach ($toRemove as $item) {
+                    $itemStr = (string) $item;
+                    if (strpos($itemStr, '..') === false && strpos($itemStr, 'hw/') === 0) {
+                        $fullPath = $uploadBase . '/' . ltrim($itemStr, '/\\');
+                        if (is_file($fullPath)) {
+                            @unlink($fullPath);
+                        }
+                    }
+                }
+            }
+        }
+
+        $all = array_merge($existing, $newPaths);
 
         // Đảm bảo có row session_students
         $ssId = isset($session['ss_id']) ? (int) $session['ss_id'] : 0;
@@ -960,6 +1030,34 @@ class StudentCourseService extends LmsService
             array($ssId)
         );
         $this->audit('submit_homework', 'session_students', $ssId, $before, $after, 'student');
+
+        // Gửi thông báo chuông cho giáo viên phụ trách
+        $teacherId = isset($session['teacher_id']) && (int) $session['teacher_id'] > 0
+            ? (int) $session['teacher_id']
+            : 0;
+        if ($teacherId <= 0) {
+            $sessRow = $this->db->safeFetchOne('select teacher_id from db_lms_sessions where id = ? limit 1', array($sessionId));
+            $teacherId = !empty($sessRow['teacher_id']) ? (int) $sessRow['teacher_id'] : 0;
+        }
+        if ($teacherId > 0) {
+            $stRow = $this->db->safeFetchOne('select full_name from db_lms_students where user_id = ? limit 1', array($studentId));
+            $studentName = !empty($stRow['full_name']) ? (string) $stRow['full_name'] : 'Học viên';
+            $classCode = isset($session['class_code']) ? (string) $session['class_code'] : '';
+            $sessDate = date('d/m/Y', strtotime((string) $session['session_date']));
+            $isUpdate = !empty($before['hw_submitted_at']);
+            $actionText = $isUpdate ? 'cập nhật' : 'nộp';
+            $title = 'Học viên ' . $actionText . ' BTVN: ' . $classCode . ' - ' . $studentName;
+            $msg = 'Học viên ' . $studentName . ' đã ' . $actionText . ' bài tập về nhà buổi học ngày ' . $sessDate . '.';
+            $linkUrl = function_exists('lms_url_to')
+                ? lms_url_to('teacher', 'lms-lich-day', 'buoi', array('id' => $sessionId))
+                : '/lms/teacher/lms-lich-day/buoi?id=' . $sessionId;
+
+            try {
+                (new NotificationService($this->db))->notify($teacherId, 'homework_submitted', $title, $msg, $linkUrl);
+            } catch (\Throwable $e) {
+                error_log('[LMS notif submitHomework] session=' . $sessionId . ': ' . $e->getMessage());
+            }
+        }
 
         return true;
     }
@@ -1022,6 +1120,10 @@ class StudentCourseService extends LmsService
             $this->addError('test_id', 'Bài test không thuộc lộ trình của lớp.');
             return false;
         }
+        if ($progress['max_sessions'] !== null && $progress['done_sessions'] < $progress['max_sessions']) {
+            $this->addError('test_id', 'Chưa học đủ số buổi của chuyên đề để làm bài test.');
+            return false;
+        }
 
 
         $newCount = $this->countUploadedFiles($files);
@@ -1035,7 +1137,10 @@ class StudentCourseService extends LmsService
         }
 
         $month = date('Ym', strtotime((string) $test['deadline']));
-        $saveOpts = array('maxFiles' => self::MAX_FILES);
+        $saveOpts = array(
+            'maxFiles' => self::MAX_FILES,
+            'maxSize'  => 50 * 1024 * 1024,
+        );
         if (!empty($opts['cli'])) {
             $saveOpts['cli'] = true;
         }
@@ -1084,6 +1189,88 @@ class StudentCourseService extends LmsService
         );
         $this->audit('submit_test', 'test_submissions', $subId, $before, $after, 'student');
 
+        try {
+            $classTeacher = $this->db->safeFetchOne(
+                'select c.teacher_id, c.name as class_name, c.class_code, s.full_name as student_name'
+                . ' from db_lms_classes c cross join db_lms_students s'
+                . ' where c.id = ? and s.user_id = ? limit 1',
+                array((int) $test['class_id'], $studentId)
+            );
+            if (!empty($classTeacher) && !empty($classTeacher['teacher_id'])) {
+                $teacherId = (int) $classTeacher['teacher_id'];
+                $testTitle = !empty($test['title']) ? (string) $test['title'] : 'Bài kiểm tra';
+                $studentName = !empty($classTeacher['student_name']) ? (string) $classTeacher['student_name'] : 'Học viên';
+                $className = !empty($classTeacher['class_name']) ? (string) $classTeacher['class_name'] : '';
+                $this->notif->notify(
+                    $teacherId,
+                    'test_submitted',
+                    'Học viên đã nộp bài test',
+                    'Học viên ' . $studentName . ' (' . $className . ') đã nộp ' . $testTitle . '. Vui lòng chấm bài.',
+                    function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-hoc-vien-cua-toi') : 'lms/teacher/lms-hoc-vien-cua-toi'
+                );
+            }
+        } catch (\Throwable $e) {
+            error_log('[LMS notif submitTest] ' . $e->getMessage());
+        }
+
         return true;
+    }
+
+    /**
+     * Nhãn & badge class cho trạng thái nộp bài (SSOT từ \LmsEnum).
+     *
+     * @param string $type 'hw' | 'test'
+     * @param string $status
+     * @return array array(label, badge class)
+     */
+    public function submissionLabel($type, $status)
+    {
+        $group = $type === 'test' ? 'test_submission_statuses' : 'hw_submission_statuses';
+        $def = \LmsEnum::definition($group, $status);
+        if ($def === null) {
+            return array('Không xác định', 'lms-badge-secondary');
+        }
+        return array($def['label'], $def['badge']);
+    }
+
+    /**
+     * Lấy metadata định nghĩa trạng thái nộp bài SSOT từ \LmsEnum::definition().
+     *
+     * @param string $type 'hw' | 'test'
+     * @param string $status
+     * @return array|null
+     */
+    public function submissionDefinition($type, $status)
+    {
+        $group = $type === 'test' ? 'test_submission_statuses' : 'hw_submission_statuses';
+        return \LmsEnum::definition($group, $status);
+    }
+
+    /**
+     * Chuẩn bị deadline + trạng thái hiển thị cho danh sách buổi học (BASE-ARCH-02).
+     *
+     * @param array $sessions
+     * @return void
+     */
+    public function prepareSessionsForView(array &$sessions)
+    {
+        $today = date('Y-m-d');
+        foreach ($sessions as $i => $s) {
+            $future = strcmp((string) $s['session_date'], $today) > 0;
+            $deadline = $this->hwDeadline($s);
+            $cd = $this->deadlineCountdown($deadline);
+
+            $sessions[$i]['is_future'] = $future;
+            $sessions[$i]['is_open'] = !$future;
+            $sessions[$i]['deadline'] = $deadline;
+            $sessions[$i]['deadline_label'] = $deadline !== null
+                ? date('H:i d/m/Y', strtotime($deadline))
+                : '';
+            $sessions[$i]['deadline_text'] = $cd['text'];
+            $sessions[$i]['deadline_overdue'] = $cd['overdue'];
+            $hwStatus = isset($s['hw_submission_status']) ? (string) $s['hw_submission_status'] : 'not_submitted';
+            $sessions[$i]['hw_label'] = $this->submissionLabel('hw', $hwStatus);
+            $sessions[$i]['graded'] = !empty($s['hw_graded_at']);
+        }
     }
 }

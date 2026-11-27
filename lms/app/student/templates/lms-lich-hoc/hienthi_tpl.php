@@ -42,8 +42,8 @@
                         'end'     => (string) $ses['end_time'],
                         'lane'    => $lane['lane'],
                         'lanes'   => $lane['lanes'],
-                        'href'    => lms_url($alias, 'buoi', array('id' => (int) $ses['id'], 'week' => $weekMonday)),
-                        'footer'  => 'Xem chi tiết',
+                        'href'        => lms_url($alias, 'buoi', array('id' => (int) $ses['id'], 'week' => $weekMonday)),
+                        'footer_text' => 'Xem chi tiết',
                     ));
                 }
                 return $html;

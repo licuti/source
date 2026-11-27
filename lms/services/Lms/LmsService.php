@@ -16,6 +16,9 @@ abstract class LmsService
     /** @var \LmsDb */
     protected $db;
 
+    /** @var \Lms\NotificationService|null */
+    protected $notif;
+
     /** @var array Lỗi validate gần nhất (field => message) */
     protected $errors = array();
 
@@ -25,6 +28,20 @@ abstract class LmsService
             $db = function_exists('lms_db') ? lms_db() : null;
         }
         $this->db = $db;
+        if ($db !== null && !($this instanceof NotificationService)) {
+            $this->notif = new NotificationService($db);
+        }
+    }
+
+    public function __get($name)
+    {
+        if ($name === 'notif') {
+            if ($this->notif === null && $this->db !== null) {
+                $this->notif = new NotificationService($this->db);
+            }
+            return $this->notif;
+        }
+        return null;
     }
 
     /**

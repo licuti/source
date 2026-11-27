@@ -20,38 +20,45 @@
  * @var bool   $disabled      Ẩn vùng tải lên, chỉ hiển thị tệp đã nộp
  * @var bool   $show_zone     Hiển thị vùng tải lên (mặc định: true)
  * @var string $browse_text   Chữ trên liên kết chọn tệp (mặc định: 'chọn tệp')
+ * @var bool   $allow_remove_existing Cho phép xoá từng tệp cũ (mặc định: false)
+ * @var string $remove_name   Tên input ẩn gửi lên khi xoá tệp cũ (mặc định: 'remove_files[]')
+ * @var int    $max_total     Tổng số lượng tệp tối đa (cũ + mới)
  *
  * PHP 7.3 compatible.
  */
 
-$name           = isset($name) ? (string) $name : 'files[]';
-$label          = isset($label) ? (string) $label : '';
-$accept         = isset($accept) && $accept !== ''
+$name                = isset($name) ? (string) $name : 'files[]';
+$label               = isset($label) ? (string) $label : '';
+$accept              = isset($accept) && $accept !== ''
     ? (string) $accept
-    : '.pdf,.jpg,.jpeg,.png,.gif,.webp,.docx,.xlsx,.pptx,.zip';
-$maxFiles       = isset($max_files) ? max(1, (int) $max_files) : 5;
-$maxSizeMb      = isset($max_size_mb) ? max(1, (int) $max_size_mb) : 20;
-$existing       = isset($existing) && is_array($existing) ? $existing : array();
-$existingLabel  = isset($existing_label) ? (string) $existing_label : 'Đã nộp';
-$replaceHint    = isset($replace_hint) ? (string) $replace_hint : '';
-$emptyExisting  = isset($empty_existing) ? (string) $empty_existing : '';
-$hint           = isset($hint) ? (string) $hint : '';
-$required       = !empty($required);
-$disabled       = !empty($disabled);
-$showZone       = !isset($show_zone) || !empty($show_zone);
-$browseText     = isset($browse_text) && $browse_text !== '' ? (string) $browse_text : 'chọn tệp';
-$id             = isset($id) && $id !== ''
+    : '.pdf,.jpg,.jpeg,.png,.gif,.webp,.docx,.doc,.xlsx,.xls,.pptx,.ppt,.txt,.mp3,.mp4,.m4a,.wav,.zip,.rar';
+$maxFiles            = isset($max_files) ? max(0, (int) $max_files) : 50;
+$maxSizeMb           = isset($max_size_mb) ? max(1, (int) $max_size_mb) : 50;
+$existing            = isset($existing) && is_array($existing) ? $existing : array();
+$existingLabel       = isset($existing_label) ? (string) $existing_label : 'Đã nộp';
+$replaceHint         = isset($replace_hint) ? (string) $replace_hint : '';
+$emptyExisting       = isset($empty_existing) ? (string) $empty_existing : '';
+$hint                = isset($hint) ? (string) $hint : '';
+$required            = !empty($required);
+$disabled            = !empty($disabled);
+$showZone            = !isset($show_zone) || !empty($show_zone);
+$browseText          = isset($browse_text) && $browse_text !== '' ? (string) $browse_text : 'chọn tệp';
+$allowRemoveExisting = !empty($allow_remove_existing);
+$removeName          = isset($remove_name) && $remove_name !== '' ? (string) $remove_name : 'remove_files[]';
+$maxTotal            = isset($max_total) ? (int) $max_total : 0;
+$id                  = isset($id) && $id !== ''
     ? (string) $id
     : 'fld-' . str_replace(array('[', ']', '_'), array('-', '', '-'), $name);
-$multiple       = $maxFiles > 1;
+$multiple            = $maxFiles > 1 || $maxTotal > 1;
 
 if ($hint === '') {
-    $hint = 'Kéo thả hoặc chọn tối đa ' . $maxFiles . ' tệp · ≤ ' . $maxSizeMb . 'MB/tệp';
+    $hint = 'Kéo thả hoặc chọn tối đa ' . ($maxFiles > 0 ? $maxFiles : ($maxTotal > 0 ? $maxTotal : 50)) . ' tệp · ≤ ' . $maxSizeMb . 'MB/tệp';
 }
 ?>
 <div class="lms-upload-field" data-lms-upload
      data-max-files="<?= (int) $maxFiles ?>"
      data-max-size="<?= (int) ($maxSizeMb * 1024 * 1024) ?>"
+     data-max-total="<?= (int) $maxTotal ?>"
      data-upload-required="<?= $required ? '1' : '0' ?>">
     <?php if ($label !== ''): ?>
         <div class="lms-upload-field-label"><?= e($label) ?></div>
@@ -87,12 +94,16 @@ if ($hint === '') {
     <?php if (!empty($existing)): ?>
         <div class="lms-upload-existing">
             <div class="lms-upload-existing-label">
-                <?= e($existingLabel) ?> (<?= count($existing) ?>)
+                <?= e($existingLabel) ?> (<span data-existing-count><?= count($existing) ?></span>)
                 <?php if ($replaceHint !== ''): ?>
                     <span class="lms-upload-existing-note"><?= e($replaceHint) ?></span>
                 <?php endif; ?>
             </div>
-            <?php lms_component('file_grid', array('files' => $existing)); ?>
+            <?php lms_component('file_grid', array(
+                'files' => $existing,
+                'removable' => $allowRemoveExisting,
+                'remove_name' => $removeName,
+            )); ?>
         </div>
     <?php elseif ($emptyExisting !== ''): ?>
         <div class="lms-file-grid-empty text-muted small"><?= e($emptyExisting) ?></div>

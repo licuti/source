@@ -18,14 +18,8 @@ class ClassService extends LmsService
         'group'      => 'Nhóm',
     );
 
-    /** Trạng thái lớp (db_lms_classes.status). */
-    const CLASS_STATUSES = array(
-        'arranging' => 'Đang sắp xếp',
-        'active'    => 'Đang hoạt động',
-        'paused'    => 'Tạm dừng',
-        'finished'  => 'Đã kết thúc',
-        'cancelled' => 'Đã huỷ',
-    );
+    /** Trạng thái lớp (db_lms_classes.status) — SSOT tập trung tại LmsEnum (STATE-01). */
+    const CLASS_STATUSES = \LmsEnum::CLASS_STATUSES;
 
     /** Số tuần sinh sessions trước khi tạo lớp (mirror SessionService). */
     const LOOKAHEAD_WEEKS = 4;
@@ -65,10 +59,8 @@ class ClassService extends LmsService
             }
         }
 
-        $subjectId = $this->resolveSubjectId($data);
-        if ($subjectId === false) {
-            return null;
-        }
+        // DATA-02: resolveSubjectId() có thể INSERT subject mới → phải chạy TRONG transaction
+        // của lớp (xem bên dưới) để rollback cùng nhau, không tạo subject mồ côi.
 
         $teacher = $this->db->safeFetchOne(
             'select user_id, status, max_classes from db_lms_teachers where user_id = ? limit 1',
@@ -124,6 +116,10 @@ class ClassService extends LmsService
 
         $this->db->beginTransaction();
         try {
+            if ($this->resolveSubjectId($data) === false) {
+                throw new \Exception('resolve subject failed');
+            }
+
             $ok = $this->db->insert('db_lms_classes', array(
                 'class_code'         => $code,
                 'program_id'         => (int) $data['program_id'],
@@ -200,6 +196,21 @@ class ClassService extends LmsService
 
         $this->audit('create_class', 'classes', $classId, null, $data);
 
+        // Gửi thông báo cho giáo viên được phân công lớp mới
+        try {
+            $tId = (int) $data['teacher_id'];
+            $classCode = (string) $code;
+            $className = (string) $fields['name'];
+            $tTitle = 'Bạn được phân công lớp học mới: ' . $classCode;
+            $tMsg = 'Bạn đã được phân công phụ trách giảng dạy lớp ' . $className . ' (' . $classCode . ').';
+            $tLink = function_exists('lms_url_to')
+                ? lms_url_to('teacher', 'lms-hoc-vien-cua-toi')
+                : '/lms/teacher/lms-hoc-vien-cua-toi';
+            (new NotificationService($this->db))->notify($tId, 'class_assigned', $tTitle, $tMsg, $tLink);
+        } catch (\Throwable $e) {
+            error_log('[LMS notif createClass] class=' . $classId . ': ' . $e->getMessage());
+        }
+
         return $classId;
     }
 
@@ -234,10 +245,7 @@ class ClassService extends LmsService
             }
         }
 
-        $subjectId = $this->resolveSubjectId($data);
-        if ($subjectId === false) {
-            return false;
-        }
+        // DATA-02: resolveSubjectId() chạy trong transaction bên dưới (tránh subject mồ côi).
 
         $teacherId = (int) $data['teacher_id'];
         $teacher = $this->db->safeFetchOne(
@@ -350,6 +358,10 @@ class ClassService extends LmsService
 
         $this->db->beginTransaction();
         try {
+            if ($this->resolveSubjectId($data) === false) {
+                throw new \Exception('resolve subject failed');
+            }
+
             // Khoá snapshot mức phí cũ cho mọi buổi học hiện có của lớp trước khi cập nhật mức mới
             $this->db->safeExec(
                 'update db_lms_sessions set price_per_session = coalesce(price_per_session, ?),'
@@ -461,7 +473,7 @@ class ClassService extends LmsService
                     $cycSpan = CourseCycleService::calculateScheduleDates($fields['schedules'], $cycStartDate, $cycTotal);
                     $cycEndDate = !empty($cycSpan['end_date']) ? $cycSpan['end_date'] : null;
                 }
-                $this->db->update('db_lms_course_cycles', array(
+                $uCycle = $this->db->update('db_lms_course_cycles', array(
                     'teacher_id' => $teacherId,
                     'price_per_session' => $fields['price_per_session'],
                     'teacher_percentage' => $fields['teacher_percentage'],
@@ -473,16 +485,22 @@ class ClassService extends LmsService
                     'start_date' => $cycStartDate,
                     'expected_end_date' => $cycEndDate,
                 ), 'id = ?', array($activeCycleId));
+                if ($uCycle === false) {
+                    throw new \RuntimeException('Không thể cập nhật thông tin chu kỳ khoá học.');
+                }
 
                 $this->db->safeExec('delete from db_lms_cycle_schedules where cycle_id = ?', array($activeCycleId));
                 foreach ($fields['schedules'] as $schedule) {
-                    $this->db->insert('db_lms_cycle_schedules', array(
+                    $insSch = $this->db->insert('db_lms_cycle_schedules', array(
                         'cycle_id' => $activeCycleId,
                         'day_of_week' => (int) $schedule['day'],
                         'start_time' => $schedule['start'],
                         'end_time' => $schedule['end'],
                         'effective_from' => $fields['start_date'],
                     ));
+                    if (!$insSch) {
+                        throw new \RuntimeException('Không thể cập nhật lịch học của chu kỳ.');
+                    }
                 }
 
                 $existingCycleTopics = array_map('intval', array_column($this->db->safeFetch(
@@ -491,33 +509,56 @@ class ClassService extends LmsService
                 $newCycleTopics = array_values(array_unique(array_map('intval', $fields['topic_ids'])));
                 $removedTopics = array_diff($existingCycleTopics, $newCycleTopics);
                 if ($removedTopics !== array()) {
-                    $this->db->safeExec(
+                    $d1 = $this->db->safeExec(
                         'delete from db_lms_cycle_student_topics where cycle_id = ? and topic_id in ('
                         . implode(',', array_fill(0, count($removedTopics), '?')) . ')',
                         array_merge(array($activeCycleId), array_values($removedTopics))
                     );
+                    if ($d1 === false) {
+                        throw new \RuntimeException('Không thể dọn dẹp chuyên đề cũ của học viên.');
+                    }
                 }
-                $this->db->safeExec('delete from db_lms_cycle_topics where cycle_id = ?', array($activeCycleId));
-                foreach ($newCycleTopics as $order => $topicId) {
-                    $topic = $this->db->safeFetchOne(
-                        'select max_sessions, has_test, has_minitest from db_lms_topics where id = ?',
-                        array($topicId)
+                $d2 = $this->db->safeExec('delete from db_lms_cycle_topics where cycle_id = ?', array($activeCycleId));
+                if ($d2 === false) {
+                    throw new \RuntimeException('Không thể cập nhật danh sách chuyên đề của chu kỳ.');
+                }
+                // PERF-03: preload metadata toàn bộ chuyên đề 1 query; insert học viên theo lô (multi-row).
+                $topicMeta = array();
+                if ($newCycleTopics !== array()) {
+                    $metaRows = $this->db->safeFetch(
+                        'select id, max_sessions, has_test, has_minitest from db_lms_topics where id in ('
+                        . implode(',', array_fill(0, count($newCycleTopics), '?')) . ')',
+                        $newCycleTopics
                     );
-                    if (empty($topic)) {
+                    foreach ($metaRows as $mr) {
+                        $topicMeta[(int) $mr['id']] = $mr;
+                    }
+                }
+                $cleanStudentIds = array_values(array_unique(array_map('intval', $fields['student_ids'])));
+                foreach ($newCycleTopics as $order => $topicId) {
+                    if (!isset($topicMeta[$topicId])) {
                         throw new \RuntimeException('Invalid topic in active cycle update.');
                     }
-                    $this->db->insert('db_lms_cycle_topics', array(
+                    $topic = $topicMeta[$topicId];
+                    if (!$this->db->insert('db_lms_cycle_topics', array(
                         'cycle_id' => $activeCycleId,
                         'topic_id' => $topicId,
                         'order_index' => $order,
                         'max_sessions' => $topic['max_sessions'],
                         'has_test' => (int) $topic['has_test'],
                         'has_minitest' => (int) $topic['has_minitest'],
-                    ));
-                    foreach ($fields['student_ids'] as $studentId) {
+                    ))) {
+                        throw new \RuntimeException('Không lưu được chuyên đề của khóa.');
+                    }
+                    if ($cleanStudentIds !== array()) {
+                        $valueSql = implode(',', array_fill(0, count($cleanStudentIds), '(?, ?, ?, ?)'));
+                        $valueParams = array();
+                        foreach ($cleanStudentIds as $sid) {
+                            array_push($valueParams, $activeCycleId, $sid, $topicId, 'locked');
+                        }
                         $this->db->safeExec(
-                            'insert ignore into db_lms_cycle_student_topics (cycle_id, student_id, topic_id, status) values (?, ?, ?, ?)',
-                            array($activeCycleId, (int) $studentId, $topicId, 'locked')
+                            'insert ignore into db_lms_cycle_student_topics (cycle_id, student_id, topic_id, status) values ' . $valueSql,
+                            $valueParams
                         );
                     }
                 }
@@ -590,6 +631,22 @@ class ClassService extends LmsService
         $after = $this->getClass($classId);
         $this->audit('update_class', 'classes', $classId, $before, $after);
 
+        // Nếu lớp được phân công sang giáo viên mới, gửi thông báo cho giáo viên mới
+        if ($teacherId !== (int) $before['teacher_id']) {
+            try {
+                $classCode = (string) $before['class_code'];
+                $className = (string) $fields['name'];
+                $tTitle = 'Bạn được phân công lớp học mới: ' . $classCode;
+                $tMsg = 'Bạn đã được phân công tiếp nhận giảng dạy lớp ' . $className . ' (' . $classCode . ').';
+                $tLink = function_exists('lms_url_to')
+                    ? lms_url_to('teacher', 'lms-hoc-vien-cua-toi')
+                    : '/lms/teacher/lms-hoc-vien-cua-toi';
+                (new NotificationService($this->db))->notify($teacherId, 'class_assigned', $tTitle, $tMsg, $tLink);
+            } catch (\Throwable $e) {
+                error_log('[LMS notif updateClass] class=' . $classId . ': ' . $e->getMessage());
+            }
+        }
+
         return true;
     }
 
@@ -605,8 +662,9 @@ class ClassService extends LmsService
         for ($i = 0; $i < 20; $i++) {
             try {
                 $suffix = bin2hex(random_bytes(3));
-            } catch (\Exception $e) {
-                $suffix = substr(md5(uniqid((string) mt_rand(), true)), 0, 6);
+            } catch (\Throwable $e) {
+                error_log('[LMS class] secure random failed: ' . $e->getMessage());
+                throw new \RuntimeException('Không thể sinh mã ngẫu nhiên cho lớp học.');
             }
             $code = strtoupper($prefix . '-' . $suffix);
             $exists = $this->db->safeFetchOne(
@@ -617,7 +675,7 @@ class ClassService extends LmsService
                 return $code;
             }
         }
-        return strtoupper($prefix . '-' . time());
+        throw new \RuntimeException('Không thể sinh mã lớp duy nhất sau 20 lần thử.');
     }
 
     /**
@@ -766,6 +824,14 @@ class ClassService extends LmsService
 
         $this->db->beginTransaction();
         try {
+            $lockedClass = $this->db->safeFetchOne(
+                'select id, total_sessions, remaining_sessions from db_lms_classes where id = ? for update',
+                array($classId)
+            );
+            if (empty($lockedClass)) {
+                throw new \RuntimeException('class not found during lock');
+            }
+
             $ok = $this->db->update(
                 'db_lms_classes',
                 array('total_sessions' => $newTotal, 'remaining_sessions' => $remaining),
@@ -773,7 +839,28 @@ class ClassService extends LmsService
                 array($classId)
             );
             if (!$ok) {
-                throw new \Exception('update total_sessions failed');
+                throw new \RuntimeException('update total_sessions failed');
+            }
+
+            // Đồng bộ tăng capacity của active cycle tương ứng nếu có
+            if ($delta !== 0) {
+                $activeCycle = $this->db->safeFetchOne(
+                    'select id, total_sessions, remaining_sessions from db_lms_course_cycles where class_id = ? and status = ? order by cycle_no desc limit 1 for update',
+                    array($classId, 'active')
+                );
+                if (!empty($activeCycle)) {
+                    $newCycleTotal = max(0, (int) $activeCycle['total_sessions'] + $delta);
+                    $newCycleRemaining = max(0, (int) $activeCycle['remaining_sessions'] + $delta);
+                    $uCycleOk = $this->db->update(
+                        'db_lms_course_cycles',
+                        array('total_sessions' => $newCycleTotal, 'remaining_sessions' => $newCycleRemaining),
+                        'id = ?',
+                        array((int) $activeCycle['id'])
+                    );
+                    if (!$uCycleOk) {
+                        throw new \RuntimeException('update active cycle capacity failed');
+                    }
+                }
             }
 
             // Thêm buổi → sinh session mới cho các tuần tới
@@ -782,7 +869,7 @@ class ClassService extends LmsService
             }
 
             $this->db->commit();
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $this->db->rollBack();
             error_log('[LMS] adjustSessions failed: ' . $e->getMessage());
             $this->addError('system', 'Không thể điều chỉnh số buổi. Vui lòng thử lại.');
@@ -791,6 +878,23 @@ class ClassService extends LmsService
 
         $after = $this->getClass($classId);
         $this->audit('adjust_sessions', 'classes', $classId, $before, $after);
+
+        // Gửi thông báo cho giáo viên đứng lớp về việc điều chỉnh số buổi học
+        try {
+            $teacherId = (int) $before['teacher_id'];
+            if ($teacherId > 0) {
+                $classCode = (string) $before['class_code'];
+                $sign = $delta > 0 ? ('+' . $delta) : (string) $delta;
+                $tTitle = 'Lớp ' . $classCode . ' đã được điều chỉnh số buổi học (' . $sign . ' buổi)';
+                $tMsg = 'Admin đã điều chỉnh số buổi lớp ' . $classCode . ' (' . $sign . ' buổi). Số buổi còn lại hiện tại: ' . (int) $after['remaining_sessions'] . ' buổi.';
+                $tLink = function_exists('lms_url_to')
+                    ? lms_url_to('teacher', 'lms-hoc-vien-cua-toi')
+                    : '/lms/teacher/lms-hoc-vien-cua-toi';
+                (new NotificationService($this->db))->notify($teacherId, 'session_adjusted', $tTitle, $tMsg, $tLink);
+            }
+        } catch (\Throwable $e) {
+            error_log('[LMS notif adjustSessions] class=' . $classId . ': ' . $e->getMessage());
+        }
 
         return true;
     }
@@ -841,9 +945,15 @@ class ClassService extends LmsService
         }
 
         $status = isset($filters['status']) ? (string) $filters['status'] : '';
-        if ($status !== '' && isset(self::CLASS_STATUSES[$status])) {
-            $where[] = 'c.status = ?';
-            $params[] = $status;
+        if ($status !== '') {
+            $normStatus = class_exists('\LmsEnum') ? \LmsEnum::normalize('class_status', $status) : $status;
+            if ($normStatus !== '' && isset(self::CLASS_STATUSES[$normStatus])) {
+                $where[] = 'c.status = ?';
+                $params[] = $normStatus;
+            } elseif (isset(self::CLASS_STATUSES[$status])) {
+                $where[] = 'c.status = ?';
+                $params[] = $status;
+            }
         }
 
         $classType = isset($filters['class_type']) ? (string) $filters['class_type'] : '';
@@ -967,12 +1077,21 @@ class ClassService extends LmsService
 
         $this->db->beginTransaction();
         try {
-            $this->db->safeExec(
+            $d1 = $this->db->safeExec(
                 'delete from db_lms_sessions where class_id = ? and status = ? and session_date >= ?',
                 array($classId, 'upcoming', $today)
             );
-            $this->db->safeExec('delete from db_lms_schedules where class_id = ?', array($classId));
-            $this->db->safeExec('delete from db_lms_class_students where class_id = ?', array($classId));
+            if ($d1 === false) {
+                throw new \RuntimeException('Failed to delete upcoming sessions');
+            }
+            $d2 = $this->db->safeExec('delete from db_lms_schedules where class_id = ?', array($classId));
+            if ($d2 === false) {
+                throw new \RuntimeException('Failed to delete class schedules');
+            }
+            $d3 = $this->db->safeExec('delete from db_lms_class_students where class_id = ?', array($classId));
+            if ($d3 === false) {
+                throw new \RuntimeException('Failed to delete class students');
+            }
 
             $ok = $this->db->update('db_lms_classes', array('deleted_at' => $this->now()), 'id = ?', array($classId));
             if (!$ok) {
@@ -1040,12 +1159,28 @@ class ClassService extends LmsService
             }
         }
 
-        $ok = $this->db->update('db_lms_classes', array('status' => $status), 'id = ?', array($classId));
-        if ($ok) {
-            if ($status === 'active' && (string) $row['status'] === 'arranging') {
-                if ((new CourseCycleService($this->db))->initializeClassCycle($classId) <= 0) {
-                    $this->addError('system', 'Đã kích hoạt lớp nhưng không khởi tạo được chu kỳ đầu tiên.');
-                    return false;
+        // STATE-02: kiểm tra ma trận chuyển trạng thái hợp lệ (tập trung ở LmsEnum).
+        $currentStatus = (string) $row['status'];
+        if (class_exists('LmsEnum') && !\LmsEnum::canTransitionClassStatus($currentStatus, $status)) {
+            $this->addError('system', 'Lớp đã kết thúc hoặc không thể chuyển sang trạng thái này.');
+            return false;
+        } elseif (in_array($currentStatus, array('finished', 'cancelled'), true)) {
+            $this->addError('system', 'Lớp đã kết thúc hoặc đã huỷ, không thể đổi trạng thái.');
+            return false;
+        }
+
+        // DATA-01: đổi status + khởi tạo cycle/session phải atomic; lỗi → rollback về trạng thái cũ.
+        $this->db->beginTransaction();
+        try {
+            $ok = $this->db->update('db_lms_classes', array('status' => $status), 'id = ?', array($classId));
+            if (!$ok) {
+                throw new \RuntimeException('Không cập nhật được trạng thái lớp.');
+            }
+
+            if ($status === 'active' && $currentStatus === 'arranging') {
+                if ((new CourseCycleService($this->db))->initializeClassCycle($classId, false) <= 0) {
+                    $this->addError('system', 'Không khởi tạo được chu kỳ đầu tiên, lớp chưa được kích hoạt.');
+                    throw new \RuntimeException('initialize course cycle failed');
                 }
                 $class = $this->db->safeFetchOne(
                     'select teacher_id, start_date from db_lms_classes where id = ? limit 1', array($classId)
@@ -1054,15 +1189,25 @@ class ClassService extends LmsService
                     $this->generateSessionsForClass($classId, (int) $class['teacher_id'], (string) $class['start_date']);
                 }
             }
-            $this->audit(
-                $status === 'paused' ? 'pause_class' : 'resume_class',
-                'classes',
-                $classId,
-                $row,
-                array('status' => $status)
-            );
+
+            $this->db->commit();
+        } catch (\Exception $e) {
+            $this->db->rollBack();
+            error_log('[LMS] setClassStatus failed class=' . $classId . ': ' . $e->getMessage());
+            if (!$this->hasErrors()) {
+                $this->addError('system', 'Không thể cập nhật trạng thái lớp. Vui lòng thử lại.');
+            }
+            return false;
         }
-        return $ok;
+
+        $this->audit(
+            $status === 'paused' ? 'pause_class' : 'resume_class',
+            'classes',
+            $classId,
+            $row,
+            array('status' => $status)
+        );
+        return true;
     }
 
     /**
@@ -1269,41 +1414,60 @@ class ClassService extends LmsService
             }
         }
 
-        // Hạn giao BTVN
-        $hwDeadline = '12:00';
-        if (isset($data['hw_deadline_time']) && (string) $data['hw_deadline_time'] !== '') {
-            $hwDeadline = trim((string) $data['hw_deadline_time']);
+        // Hạn giao BTVN (cho phép tắt: hw_deadline_enabled = 0 hoặc rỗng -> null)
+        $hwDeadlineEnabled = isset($data['hw_deadline_enabled'])
+            ? ((string) $data['hw_deadline_enabled'] === '1' || $data['hw_deadline_enabled'] === true || $data['hw_deadline_enabled'] === 1)
+            : (isset($data['hw_deadline_time']) && trim((string) $data['hw_deadline_time']) !== '');
+
+        $hwDeadline = null;
+        if ($hwDeadlineEnabled) {
+            $rawDeadline = isset($data['hw_deadline_time']) ? trim((string) $data['hw_deadline_time']) : '12:00';
+            $hwDeadline = $rawDeadline !== '' ? $rawDeadline : '12:00';
             if (!\Lms\UserService::isValidTime($hwDeadline)) {
                 $this->addError('hw_deadline_time', 'Hạn giao BTVN sai định dạng (HH:MM).');
                 $hasError = true;
-                $hwDeadline = '12:00';
+                $hwDeadline = null;
             }
+        } else {
+            $hwDeadline = null;
         }
 
-        // Hạn check BTVN
-        $hwCheckHours = 24;
-        if (isset($data['hw_check_hours']) && (string) $data['hw_check_hours'] !== '') {
-            if (!is_numeric($data['hw_check_hours'])
-                || (int) $data['hw_check_hours'] < 0
-                || (int) $data['hw_check_hours'] > 720) {
+        // Hạn check BTVN (cho phép tắt: hw_check_enabled = 0 -> 0 giờ)
+        $hwCheckEnabled = isset($data['hw_check_enabled'])
+            ? ((string) $data['hw_check_enabled'] === '1' || $data['hw_check_enabled'] === true || $data['hw_check_enabled'] === 1)
+            : (isset($data['hw_check_hours']) && (int) $data['hw_check_hours'] > 0);
+
+        $hwCheckHours = 0;
+        if ($hwCheckEnabled) {
+            $rawHours = isset($data['hw_check_hours']) && trim((string) $data['hw_check_hours']) !== ''
+                ? (int) $data['hw_check_hours']
+                : 24;
+            $hwCheckHours = $rawHours > 0 ? $rawHours : 24;
+            if ($hwCheckHours > 720) {
                 $this->addError('hw_check_hours', 'Hạn check BTVN phải từ 0 đến 720 giờ.');
                 $hasError = true;
-            } else {
-                $hwCheckHours = (int) $data['hw_check_hours'];
             }
+        } else {
+            $hwCheckHours = 0;
         }
 
-        // Hạn chấm test/minitest (giờ)
-        $testGraceHours = 72;
-        if (isset($data['test_grace_hours']) && (string) $data['test_grace_hours'] !== '') {
-            if (!is_numeric($data['test_grace_hours'])
-                || (int) $data['test_grace_hours'] < 0
-                || (int) $data['test_grace_hours'] > 720) {
+        // Hạn chấm test/minitest (cho phép tắt: test_grace_enabled = 0 -> 0 giờ)
+        $testGraceEnabled = isset($data['test_grace_enabled'])
+            ? ((string) $data['test_grace_enabled'] === '1' || $data['test_grace_enabled'] === true || $data['test_grace_enabled'] === 1)
+            : (isset($data['test_grace_hours']) && (int) $data['test_grace_hours'] > 0);
+
+        $testGraceHours = 0;
+        if ($testGraceEnabled) {
+            $rawGrace = isset($data['test_grace_hours']) && trim((string) $data['test_grace_hours']) !== ''
+                ? (int) $data['test_grace_hours']
+                : 72;
+            $testGraceHours = $rawGrace > 0 ? $rawGrace : 72;
+            if ($testGraceHours > 720) {
                 $this->addError('test_grace_hours', 'Hạn chấm test phải từ 0 đến 720 giờ.');
                 $hasError = true;
-            } else {
-                $testGraceHours = (int) $data['test_grace_hours'];
             }
+        } else {
+            $testGraceHours = 0;
         }
 
         // Chuyên đề được chọn (không ràng buộc Danh mục/Chương trình; chỉ cần tồn tại)

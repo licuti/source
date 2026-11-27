@@ -16,7 +16,11 @@ $attachedFiles = \Lms\UserService::decodeJsonArray(
 );
 $dl = isset($session['hw_deadline']) ? (string) $session['hw_deadline'] : '';
 $dlValue = $dl !== '' ? date('Y-m-d\TH:i', strtotime($dl)) : '';
-$readonlySummary = ($summaryLocked || !$canEdit);
+$summaryLate = isset($summaryLate) ? (bool) $summaryLate : false;
+$readonlySummary = !$canEdit;
+$hasHwDeadlineRule = isset($session['hw_deadline_time']) && trim((string) $session['hw_deadline_time']) !== '';
+$hwTimeRaw = $hasHwDeadlineRule ? substr((string) $session['hw_deadline_time'], 0, 5) : '12:00';
+$hwTimeDisplay = ($hwTimeRaw === '12:00') ? '12:00 trưa' : $hwTimeRaw;
 $selectedTopicIds = isset($session['topic_ids']) && is_array($session['topic_ids'])
     ? array_map('intval', $session['topic_ids'])
     : array();
@@ -48,18 +52,28 @@ if (empty($selectedTopicIds) && !empty($session['topic_id'])) {
 
         <div id="collapseTeacherSummary" class="collapse show mt-3">
             <div class="lms-session-card-v2">
-                <div class="lms-session-card-header d-flex align-items-center justify-content-between">
-                    <div class="fw-bold">
+                <div class="lms-session-card-header d-flex align-items-center justify-content-between"
+                     role="button"
+                     data-bs-toggle="collapse"
+                     data-bs-target="#teacher-buoi-card-collapse"
+                     aria-expanded="true"
+                     aria-controls="teacher-buoi-card-collapse">
+                    <div class="fw-bold d-flex align-items-center">
                         <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e(lmld_session_title($session)) ?>
+                        <?php if (!empty($session['is_summary_late'])): ?>
+                            <span class="badge bg-warning text-dark ms-2"><i class="fa-solid fa-triangle-exclamation me-1"></i>Đã giao bài trễ</span>
+                        <?php endif; ?>
                     </div>
-                    <i class="fa-solid fa-chevron-up text-muted"></i>
+                    <i class="fa-solid fa-chevron-up text-muted lms-toggle-arrow"></i>
                 </div>
 
-                <div class="lms-session-card-body mt-2">
-                    <form method="post" action="<?= e(lms_url($alias, 'luu-buoi', array('id' => (int) $session['id'], 'week' => $weekMonday))) ?>"
+                <div id="teacher-buoi-card-collapse" class="collapse show">
+                    <div class="lms-session-card-body mt-2">
+                    <form method="post" action="<?= e(lms_url($alias, 'luu-buoi', array('id' => (int) $session['id'], 'week' => $weekMonday, 'from' => (isset($from) ? $from : '')))) ?>"
                           enctype="multipart/form-data">
                         <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                         <input type="hidden" name="session_id" value="<?= e((int) $session['id']) ?>">
+                        <input type="hidden" name="from" value="<?= e(isset($from) ? $from : '') ?>">
 
                         <!-- Pill 1: Chọn các chuyên đề * -->
                         <div class="lms-session-pill">
@@ -129,7 +143,11 @@ if (empty($selectedTopicIds) && !empty($session['topic_id'])) {
                                         'name' => 'hw_files[]',
                                         'id' => 'lmld-hw-files',
                                         'existing' => $attachedFiles,
-                                        'max_files' => max(1, 4 - count($attachedFiles)),
+                                        'max_files' => max(0, 50 - count($attachedFiles)),
+                                        'max_total' => 50,
+                                        'max_size_mb' => 50,
+                                        'allow_remove_existing' => true,
+                                        'remove_name' => 'remove_hw_files[]',
                                         'browse_text' => 'chọn tệp đính kèm',
                                     )); ?>
                                 <?php endif; ?>
@@ -137,23 +155,39 @@ if (empty($selectedTopicIds) && !empty($session['topic_id'])) {
                         </div>
 
                         <div class="lms-form-footer mt-3">
-                            <div class="lms-form-note text-danger fst-italic">
-                                ** Chỉ được sửa trc 12h trưa ngày kế tiếp
-                            </div>
+                            <?php if (!empty($session['is_summary_late'])): ?>
+                                <div class="lms-form-note text-warning d-flex align-items-center mb-2">
+                                    <i class="fa-solid fa-triangle-exclamation me-2"></i>
+                                    <span><strong>Buổi học đã giao bài trễ:</strong> Buổi học này đã được giao bài sau thời hạn quy định (sau <?= e($hwTimeDisplay) ?> ngày kế tiếp) và hệ thống đã ghi nhận 1 tick vi phạm. Bạn vẫn có thể chỉnh sửa nội dung bài học/BTVN khi cần.</span>
+                                </div>
+                            <?php elseif (!$hasHwDeadlineRule): ?>
+                                <div class="lms-form-note text-muted fst-italic mb-2">
+                                    <i class="fa-regular fa-circle-check me-1 text-success"></i>Lớp học này không áp dụng hạn giao bài bắt buộc. Bạn có thể cập nhật nội dung bài học và giao BTVN bất cứ lúc nào mà không bị phạt vi phạm.
+                                </div>
+                            <?php elseif ($summaryLate): ?>
+                                <div class="lms-form-note text-warning d-flex align-items-center mb-2">
+                                    <i class="fa-solid fa-triangle-exclamation me-2"></i>
+                                    <span><strong>Đã quá hạn giao bài (sau <?= e($hwTimeDisplay) ?> ngày kế tiếp):</strong> Bạn vẫn có thể giao bài để học sinh có tài liệu học, hệ thống sẽ tự động ghi nhận 1 tick vi phạm giao bài trễ.</span>
+                                </div>
+                            <?php else: ?>
+                                <div class="lms-form-note text-muted fst-italic mb-2">
+                                    <i class="fa-regular fa-clock me-1"></i>Hạn giao bài chuẩn: trước <?= e($hwTimeDisplay) ?> ngày kế tiếp buổi học<?= $deadlineLabel !== '' ? ' (' . e($deadlineLabel) . ')' : '' ?>. Sau thời gian này, hệ thống sẽ tự động ghi nhận 1 tick vi phạm giao bài trễ.
+                                </div>
+                            <?php endif; ?>
                             <?php if ($canEdit): ?>
                                 <div class="lms-test-action">
                                     <?php lms_component('button', array(
                                         'type' => 'submit',
                                         'label' => 'Cập nhật',
-                                        'variant' => 'primary',
+                                        'variant' => ($summaryLate || !empty($session['is_summary_late'])) ? 'warning' : 'primary',
                                         'size' => 'md',
-                                        'class' => 'px-4' . ($summaryLocked ? ' lms-btn-disabled' : ''),
-                                        'disabled' => $summaryLocked,
+                                        'class' => 'px-4',
                                     )); ?>
                                 </div>
                             <?php endif; ?>
                         </div>
                     </form>
+                </div>
                 </div>
             </div>
         </div>
@@ -217,11 +251,12 @@ if (empty($selectedTopicIds) && !empty($session['topic_id'])) {
                                     </div>
                                 </div>
                             <?php else: ?>
-                                <form method="post" action="<?= e(lms_url($alias, 'cham-btvn', array('id' => (int) $session['id'], 'week' => $weekMonday))) ?>"
+                                <form method="post" action="<?= e(lms_url($alias, 'cham-btvn', array('id' => (int) $session['id'], 'week' => $weekMonday, 'from' => (isset($from) ? $from : '')))) ?>"
                                       enctype="multipart/form-data">
                                     <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                                     <input type="hidden" name="session_id" value="<?= e((int) $session['id']) ?>">
                                     <input type="hidden" name="session_student_id" value="<?= e((int) $st['id']) ?>">
+                                    <input type="hidden" name="from" value="<?= e(isset($from) ? $from : '') ?>">
 
                                     <div class="lms-hw-compose-box p-3">
                                         <textarea class="form-control border-0 shadow-none p-0 mb-3" name="teacher_feedback_text"
@@ -231,7 +266,11 @@ if (empty($selectedTopicIds) && !empty($session['topic_id'])) {
                                             'name' => 'teacher_feedback_files[]',
                                             'id' => 'lmld-feedback-files-' . (int) $st['id'],
                                             'existing' => $st['teacher_feedback_files'],
-                                            'max_files' => max(1, 4 - count($st['teacher_feedback_files'])),
+                                            'max_files' => max(0, 50 - count($st['teacher_feedback_files'])),
+                                            'max_total' => 50,
+                                            'max_size_mb' => 50,
+                                            'allow_remove_existing' => true,
+                                            'remove_name' => 'remove_teacher_feedback_files[]',
                                             'browse_text' => 'chọn tệp nhận xét',
                                             'disabled' => !$canGradeStudent,
                                         )); ?>

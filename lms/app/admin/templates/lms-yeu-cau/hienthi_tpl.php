@@ -366,6 +366,7 @@ $paginationParams = array_filter(array(
                                 <?php endif; ?>
                                 <?php if ($canDelete): ?>
                                     <a href="<?= e(lms_url('lms-lop', 'xoa', array('id' => (int) $r['id']))) ?>"
+                                       data-lms-post
                                        class="d-block lms-action-link lms-confirm-delete"
                                        data-confirm="Xoá lớp học này?">Xoá</a>
                                 <?php endif; ?>

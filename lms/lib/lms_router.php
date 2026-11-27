@@ -31,6 +31,7 @@ $d = lms_db();
 $route = lms_parse_route();
 $p = $route['alias'];
 $a = $route['action'];
+$alias = $p;
 
 // ===================== 2) Auth gate =====================
 
@@ -117,11 +118,11 @@ if (!is_file($tplFile)) {
 // ===================== 8) Layout render =====================
 // Template include ở scope global (giống admin/index.php) để thấy biến từ source.
 lms_layout_open(array(
-    'portal' => _LMS_PORTAL,
-    'title'  => isset($title) && $title !== '' ? (string) $title : (string) $module['name'],
-    'active' => $p,
+    'portal'     => _LMS_PORTAL,
+    'title'      => isset($title) && $title !== '' ? (string) $title : (string) $module['name'],
+    'active'     => isset($activeMenu) && $activeMenu !== '' ? $activeMenu : $p,
     'hide_title' => !empty($hidePageTitle),
-    'alert' => isset($layoutAlert) && is_array($layoutAlert) ? $layoutAlert : null,
+    'alert'      => isset($layoutAlert) && is_array($layoutAlert) ? $layoutAlert : null,
 ));
 
 require $tplFile;

@@ -14,6 +14,18 @@ namespace Lms;
 class SessionService extends LmsService
 {
     const DEFAULT_LOOKAHEAD_WEEKS = 4;
+    const MAX_ATTACHED_FILES = 50;
+
+    /** @var bool Cờ đánh dấu lần cập nhật lesson summary gần nhất có bị trễ hay không. */
+    protected $lastUpdateLate = false;
+
+    /**
+     * @return bool
+     */
+    public function isLastUpdateLate()
+    {
+        return $this->lastUpdateLate;
+    }
 
     /**
      * Sinh sessions cho mọi lớp active trong $weeks tuần tới (idempotent:
@@ -68,6 +80,19 @@ class SessionService extends LmsService
      * @param bool   $dryRun    true → chỉ đếm, không ghi DB
      * @return int
      */
+    /**
+     * Sinh sessions cho lớp trong khoảng [startDate, endDate] theo schedule đã lưu.
+     *
+     * DATA-04: Đã bổ sung transaction wrapper cho legacy generation, đảm bảo tính toàn vẹn
+     * dữ liệu tương đương với generateForCycle().
+     *
+     * @param int    $classId
+     * @param int    $teacherId
+     * @param string $startDate 'Y-m-d'
+     * @param string $endDate   'Y-m-d'
+     * @param bool   $dryRun
+     * @return int
+     */
     public function generateForClass($classId, $teacherId, $startDate, $endDate, $dryRun = false)
     {
         $classId   = (int) $classId;
@@ -79,6 +104,29 @@ class SessionService extends LmsService
             return 0;
         }
 
+        if ($dryRun) {
+            return $this->generateForClassInternal($classId, $teacherId, $startDate, $endDate, true);
+        }
+
+        $nested = $this->db->transactionDepth() > 0;
+        $this->db->beginTransaction();
+        try {
+            $created = $this->generateForClassInternal($classId, $teacherId, $startDate, $endDate, false);
+            $this->db->commit();
+            return $created;
+        } catch (\Exception $e) {
+            $this->db->rollBack();
+            error_log('[LMS] generateForClass failed class=' . (int) $classId . ': ' . $e->getMessage());
+            if ($nested) {
+                throw $e;
+            }
+            $this->addError('system', 'Không sinh được buổi học cho lớp. Vui lòng thử lại.');
+            return 0;
+        }
+    }
+
+    private function generateForClassInternal($classId, $teacherId, $startDate, $endDate, $dryRun = false)
+    {
         $activeCycle = $this->db->safeFetchOne(
             'select id, teacher_id from db_lms_course_cycles where class_id = ? and status = ? order by cycle_no desc limit 1',
             array($classId, 'active')
@@ -103,8 +151,9 @@ class SessionService extends LmsService
             return 0;
         }
 
-        // Map day_of_week -> sessions trong khoảng
+        // Map day_of_week -> sessions trong khoảng (PERF-01: preload slots 1 query/lớp)
         $feeSnap = $dryRun ? array('price_per_session' => null, 'teacher_percentage' => null) : $this->resolveSessionFeeSnapshot($classId, $cycleId, $teacherId);
+        $existingSlots = $this->preloadExistingSlots($classId, $startDate, $endDate);
         $created = 0;
         $day = strtotime($startDate);
         $endTs = strtotime($endDate);
@@ -127,12 +176,8 @@ class SessionService extends LmsService
                     continue;
                 }
 
-                $exists = $this->db->safeFetchOne(
-                    'select id from db_lms_sessions'
-                    . ' where class_id = ? and session_date = ? and start_time = ? limit 1',
-                    array($classId, $dateStr, (string) $sch['start_time'])
-                );
-                if (!empty($exists)) {
+                $slotKey = $dateStr . '|' . $this->normalizeSlotTime($sch['start_time']);
+                if (isset($existingSlots[$slotKey])) {
                     continue;
                 }
 
@@ -161,6 +206,7 @@ class SessionService extends LmsService
                     $ok = false;
                 }
                 if ($ok) {
+                    $existingSlots[$slotKey] = true;
                     $created++;
                 }
             }
@@ -171,8 +217,37 @@ class SessionService extends LmsService
         return $created;
     }
 
-    /** Generate sessions using an explicit course-cycle snapshot. */
+    /**
+     * Generate sessions using an explicit course-cycle snapshot.
+     *
+     * DATA-04: ghi nhiều dòng (cycle_schedules + sessions) nên chạy trong 1 transaction.
+     * Gọi độc lập (cron) → tự mở/commit; gọi lồng trong transaction ngoài → tham gia transaction đó
+     * và ném lại exception để transaction ngoài rollback. dryRun không ghi nên không cần transaction.
+     */
     public function generateForCycle($classId, $cycleId, $teacherId, $startDate, $endDate, $dryRun = false)
+    {
+        if ($dryRun) {
+            return $this->generateForCycleInternal($classId, $cycleId, $teacherId, $startDate, $endDate, true);
+        }
+
+        $nested = $this->db->transactionDepth() > 0;
+        $this->db->beginTransaction();
+        try {
+            $created = $this->generateForCycleInternal($classId, $cycleId, $teacherId, $startDate, $endDate, false);
+            $this->db->commit();
+            return $created;
+        } catch (\Exception $e) {
+            $this->db->rollBack();
+            error_log('[LMS] generateForCycle failed class=' . (int) $classId . ' cycle=' . (int) $cycleId . ': ' . $e->getMessage());
+            if ($nested) {
+                throw $e;
+            }
+            $this->addError('system', 'Không sinh được buổi học cho khóa. Vui lòng thử lại.');
+            return 0;
+        }
+    }
+
+    private function generateForCycleInternal($classId, $cycleId, $teacherId, $startDate, $endDate, $dryRun = false)
     {
         $cycle = $this->db->safeFetchOne(
             'select id, status, total_sessions from db_lms_course_cycles where id = ? and class_id = ? limit 1',
@@ -182,7 +257,9 @@ class SessionService extends LmsService
             return 0;
         }
         $alreadyScheduled = (int) $this->db->count(
-            'db_lms_sessions', 'cycle_id = ?', array((int) $cycleId)
+            'db_lms_sessions',
+            "cycle_id = ? and status not in ('cancelled', 'absent_teacher', 'absent_student')",
+            array((int) $cycleId)
         );
         // Older active classes may have total_sessions=0 to mean unspecified;
         // newly created course cycles reject zero before reaching this method.
@@ -205,14 +282,16 @@ class SessionService extends LmsService
             );
             if (!$dryRun) {
                 foreach ($schedules as $schedule) {
-                    $this->db->insert('db_lms_cycle_schedules', array(
+                    if (!$this->db->insert('db_lms_cycle_schedules', array(
                         'cycle_id' => (int) $cycleId,
                         'day_of_week' => (int) $schedule['day_of_week'],
                         'start_time' => $schedule['start_time'],
                         'end_time' => $schedule['end_time'],
                         'effective_from' => $schedule['effective_from'],
                         'effective_to' => $schedule['effective_to'],
-                    ));
+                    ))) {
+                        throw new \RuntimeException('Không sao chép được lịch cố định sang khóa.');
+                    }
                 }
             }
         }
@@ -223,6 +302,7 @@ class SessionService extends LmsService
         if ($day === false || $endTs === false || $endTs < $day) {
             return 0;
         }
+        $existingSlots = $this->preloadExistingSlots($classId, $startDate, $endDate);
         while ($day <= $endTs) {
             $dateStr = date('Y-m-d', $day);
             $dow = (int) date('N', $day) + 1;
@@ -232,11 +312,8 @@ class SessionService extends LmsService
                     || (!empty($schedule['effective_to']) && strcmp($dateStr, (string) $schedule['effective_to']) > 0)) {
                     continue;
                 }
-                $exists = $this->db->safeFetchOne(
-                    'select id from db_lms_sessions where class_id = ? and session_date = ? and start_time = ? limit 1',
-                    array((int) $classId, $dateStr, $schedule['start_time'])
-                );
-                if (!empty($exists)) {
+                $slotKey = $dateStr . '|' . $this->normalizeSlotTime($schedule['start_time']);
+                if (isset($existingSlots[$slotKey])) {
                     continue;
                 }
                 if ($dryRun) {
@@ -265,6 +342,7 @@ class SessionService extends LmsService
                     $ok = false;
                 }
                 if ($ok) {
+                    $existingSlots[$slotKey] = true;
                     $created++;
                 }
                 if ($created >= $remainingCapacity) {
@@ -274,6 +352,208 @@ class SessionService extends LmsService
             $day = strtotime('+1 day', $day);
         }
         return $created;
+    }
+
+    /**
+     * ARCH-01 & PERF-01: Sinh thêm buổi học hàng loạt theo lịch cố định cho danh sách lớp
+     * trong khoảng ngày (dùng cho thao tác "Điều chỉnh -> Thêm buổi" ở Admin).
+     *
+     * @param array  $classIds
+     * @param string $fromDate 'Y-m-d'
+     * @param string $toDate   'Y-m-d'
+     * @return array array('total_created' => int, 'classes_affected' => int, 'errors' => int)
+     */
+    public function bulkGenerateForClasses(array $classIds, $fromDate, $toDate)
+    {
+        $totalCreated = 0;
+        $classesAffected = 0;
+        $bulkErrors = 0;
+
+        $fromDate = (string) $fromDate;
+        $toDate = (string) $toDate;
+        if ($fromDate === '' || $toDate === '' || strcmp($toDate, $fromDate) < 0) {
+            return array('total_created' => 0, 'classes_affected' => 0, 'errors' => 0);
+        }
+
+        foreach (array_unique(array_filter(array_map('intval', $classIds))) as $classId) {
+            $class = $this->db->safeFetchOne('select id, teacher_id, status from db_lms_classes where id = ?', array($classId));
+            if (empty($class)) {
+                continue;
+            }
+
+            $activeCycle = $this->db->safeFetchOne(
+                'select id, teacher_id from db_lms_course_cycles where class_id = ? and status = ? order by cycle_no desc limit 1',
+                array($classId, 'active')
+            );
+
+            $teacherId = !empty($activeCycle['teacher_id']) ? (int) $activeCycle['teacher_id'] : (int) ($class['teacher_id'] ?? 0);
+            $cycleId   = !empty($activeCycle['id']) ? (int) $activeCycle['id'] : 0;
+
+            if ($teacherId <= 0) {
+                continue;
+            }
+
+            $schedules = array();
+            if ($cycleId > 0) {
+                $schedules = $this->db->safeFetch(
+                    'select day_of_week, start_time, end_time, effective_from, effective_to'
+                    . ' from db_lms_cycle_schedules where cycle_id = ? order by day_of_week, start_time',
+                    array($cycleId)
+                );
+            }
+            if (empty($schedules)) {
+                $schedules = $this->db->safeFetch(
+                    'select day_of_week, start_time, end_time, effective_from, effective_to'
+                    . ' from db_lms_schedules where class_id = ? order by day_of_week, start_time',
+                    array($classId)
+                );
+            }
+            if (empty($schedules)) {
+                continue;
+            }
+
+            $feeSnap = $this->resolveSessionFeeSnapshot($classId, $cycleId, $teacherId);
+            $createdForClass = 0;
+            $day = strtotime($fromDate);
+            $endTs = strtotime($toDate);
+            $existingSlots = $this->preloadExistingSlots($classId, $fromDate, $toDate);
+            $slotsAddedInClass = array();
+
+            $this->db->beginTransaction();
+            try {
+                while ($day <= $endTs) {
+                    $dateStr = date('Y-m-d', $day);
+                    $dow = (int) date('N', $day) + 1;
+
+                    foreach ($schedules as $sch) {
+                        if ((int) $sch['day_of_week'] !== $dow) {
+                            continue;
+                        }
+                        if (!empty($sch['effective_from']) && strcmp($dateStr, (string) $sch['effective_from']) < 0) {
+                            continue;
+                        }
+                        if (!empty($sch['effective_to']) && strcmp($dateStr, (string) $sch['effective_to']) > 0) {
+                            continue;
+                        }
+
+                        $slotKey = $dateStr . '|' . $this->normalizeSlotTime($sch['start_time']);
+                        if (isset($existingSlots[$slotKey]) || isset($slotsAddedInClass[$slotKey])) {
+                            continue;
+                        }
+
+                        try {
+                            $insertData = array(
+                                'class_id'           => $classId,
+                                'teacher_id'         => $teacherId,
+                                'session_date'       => $dateStr,
+                                'start_time'         => $sch['start_time'],
+                                'end_time'           => $sch['end_time'],
+                                'price_per_session'  => $feeSnap['price_per_session'],
+                                'teacher_percentage' => $feeSnap['teacher_percentage'],
+                                'status'             => 'upcoming',
+                            );
+                            if ($cycleId > 0) {
+                                $insertData['cycle_id'] = $cycleId;
+                            }
+                            $ok = $this->db->insert('db_lms_sessions', $insertData);
+                            if ($ok === false) {
+                                throw new \RuntimeException("Insert session failed for class {$classId} on date {$dateStr}");
+                            }
+                            $createdForClass++;
+                            $slotsAddedInClass[$slotKey] = true;
+                        } catch (\PDOException $e) {
+                            if ($this->isDuplicateKeyException($e)) {
+                                continue;
+                            }
+                            throw $e;
+                        }
+                    }
+
+                    $day = strtotime('+1 day', $day);
+                }
+
+                if ($createdForClass > 0) {
+                    if ($cycleId > 0) {
+                        $cycCountRow = $this->db->safeFetchOne('select count(*) as c from db_lms_sessions where cycle_id = ?', array($cycleId));
+                        $cycCount = isset($cycCountRow['c']) ? (int) $cycCountRow['c'] : 0;
+                        $uCyc = $this->db->safeExec('update db_lms_course_cycles set total_sessions = ? where id = ?', array($cycCount, $cycleId));
+                        if ($uCyc === false) {
+                            throw new \RuntimeException("Update cycle total_sessions failed for cycle {$cycleId}");
+                        }
+                    }
+
+                    $uCls = $this->db->safeExec(
+                        "update db_lms_classes set remaining_sessions = (select count(*) from db_lms_sessions where class_id = ? and status = 'upcoming') where id = ?",
+                        array($classId, $classId)
+                    );
+                    if ($uCls === false) {
+                        throw new \RuntimeException("Update class remaining_sessions failed for class {$classId}");
+                    }
+                }
+
+                $this->db->commit();
+                if ($createdForClass > 0) {
+                    $totalCreated += $createdForClass;
+                    $classesAffected++;
+                }
+            } catch (\Throwable $e) {
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                error_log(sprintf('[LMS] bulk session insert failed class=%d: %s', $classId, $e->getMessage()));
+                $bulkErrors++;
+            }
+        }
+
+        if ($totalCreated > 0) {
+            $weeks = max(4, (int) ceil((strtotime($toDate) - strtotime($fromDate)) / (7 * 86400)) + 4);
+            $this->ensureUpcomingSessionStudents($fromDate, $weeks);
+        }
+
+        return array(
+            'total_created'    => $totalCreated,
+            'classes_affected' => $classesAffected,
+            'errors'           => $bulkErrors,
+        );
+    }
+
+    private function normalizeSlotTime($time)
+    {
+        $t = (string) $time;
+        return strlen($t) === 5 ? $t . ':00' : $t;
+    }
+
+    private function preloadExistingSlots($classId, $startDate, $endDate)
+    {
+        $map = array();
+        $rows = $this->db->safeFetch(
+            'select session_date, start_time from db_lms_sessions where class_id = ? and session_date between ? and ?',
+            array((int) $classId, (string) $startDate, (string) $endDate)
+        );
+        foreach ($rows as $r) {
+            $map[(string) $r['session_date'] . '|' . $this->normalizeSlotTime($r['start_time'])] = true;
+        }
+        return $map;
+    }
+
+    private function preloadExistingSlotsForClasses(array $classIds, $startDate, $endDate)
+    {
+        $map = array();
+        $classIds = array_values(array_unique(array_filter(array_map('intval', $classIds))));
+        if (empty($classIds)) {
+            return $map;
+        }
+        $ph = implode(',', array_fill(0, count($classIds), '?'));
+        $params = array_merge($classIds, array((string) $startDate, (string) $endDate));
+        $rows = $this->db->safeFetch(
+            "select class_id, session_date, start_time from db_lms_sessions where class_id in ({$ph}) and session_date between ? and ?",
+            $params
+        );
+        foreach ($rows as $r) {
+            $key = (int) $r['class_id'] . '|' . (string) $r['session_date'] . '|' . $this->normalizeSlotTime($r['start_time']);
+            $map[$key] = true;
+        }
+        return $map;
     }
 
     /**
@@ -382,46 +662,115 @@ class SessionService extends LmsService
         );
 
         $created = 0;
+        if (empty($sessions)) {
+            return $created;
+        }
+
+        // PERF-02: preload thay vì query theo từng session/cặp (S×N → vài query cố định).
+        $cycleIds = array();
+        $classIds = array();
+        $sessionIds = array();
+        foreach ($sessions as $sess) {
+            $sessionIds[] = (int) $sess['id'];
+            if (!empty($sess['cycle_id'])) {
+                $cycleIds[(int) $sess['cycle_id']] = true;
+            } else {
+                $classIds[(int) $sess['class_id']] = true;
+            }
+        }
+
+        $studentsByCycle = array();
+        foreach (array_chunk(array_keys($cycleIds), 500) as $chunk) {
+            $rows = $this->db->safeFetch(
+                'select cycle_id, student_id from db_lms_cycle_students where status = ? and cycle_id in ('
+                . implode(',', array_fill(0, count($chunk), '?')) . ')',
+                array_merge(array('active'), $chunk)
+            );
+            foreach ($rows as $r) {
+                $studentsByCycle[(int) $r['cycle_id']][] = (int) $r['student_id'];
+            }
+        }
+        $studentsByClass = array();
+        foreach (array_chunk(array_keys($classIds), 500) as $chunk) {
+            $rows = $this->db->safeFetch(
+                'select class_id, student_id from db_lms_class_students where status = ? and class_id in ('
+                . implode(',', array_fill(0, count($chunk), '?')) . ')',
+                array_merge(array('active'), $chunk)
+            );
+            foreach ($rows as $r) {
+                $studentsByClass[(int) $r['class_id']][] = (int) $r['student_id'];
+            }
+        }
+
+        $existingPairs = array();
+        foreach (array_chunk($sessionIds, 500) as $chunk) {
+            $rows = $this->db->safeFetch(
+                'select session_id, student_id from db_lms_session_students where session_id in ('
+                . implode(',', array_fill(0, count($chunk), '?')) . ')',
+                $chunk
+            );
+            foreach ($rows as $r) {
+                $existingPairs[(int) $r['session_id'] . ':' . (int) $r['student_id']] = true;
+            }
+        }
+
+        $toInsert = array();
         foreach ($sessions as $sess) {
             $sessionId = (int) $sess['id'];
-            $students = !empty($sess['cycle_id'])
-                ? $this->db->safeFetch(
-                    'select student_id from db_lms_cycle_students where cycle_id = ? and status = ?',
-                    array((int) $sess['cycle_id'], 'active')
-                )
-                : $this->db->safeFetch(
-                    'select student_id from db_lms_class_students where class_id = ? and status = ?',
-                    array((int) $sess['class_id'], 'active')
-                );
-            foreach ($students as $row) {
-                $studentId = (int) $row['student_id'];
-                $exists = $this->db->safeFetchOne(
-                    'select id from db_lms_session_students where session_id = ? and student_id = ? limit 1',
-                    array($sessionId, $studentId)
-                );
-                if (!empty($exists)) {
+            if (!empty($sess['cycle_id'])) {
+                $studentIds = isset($studentsByCycle[(int) $sess['cycle_id']]) ? $studentsByCycle[(int) $sess['cycle_id']] : array();
+            } else {
+                $studentIds = isset($studentsByClass[(int) $sess['class_id']]) ? $studentsByClass[(int) $sess['class_id']] : array();
+            }
+            foreach ($studentIds as $studentId) {
+                $pairKey = $sessionId . ':' . $studentId;
+                if (isset($existingPairs[$pairKey])) {
                     continue;
                 }
                 if ($dryRun) {
                     $created++;
                     continue;
                 }
-                try {
-                    $ok = $this->db->insert('db_lms_session_students', array(
-                        'session_id' => $sessionId,
-                        'student_id' => $studentId,
-                        'status'     => 'not_submitted',
-                    ));
-                } catch (\PDOException $e) {
-                    if (!$this->isDuplicateKeyException($e)) {
-                        throw $e;
-                    }
-                    $ok = false;
-                }
-                if ($ok) {
-                    $created++;
-                }
+                $toInsert[] = array($sessionId, $studentId, 'not_submitted');
+                $existingPairs[$pairKey] = true;
             }
+        }
+
+        if ($dryRun || empty($toInsert)) {
+            return $created;
+        }
+
+        // PERF-01: Multi-row insert theo lô 200 bản ghi/lần trong transaction và kiểm tra affectedRows
+        $ownsTx = !$this->db->inTransaction();
+        if ($ownsTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            foreach (array_chunk($toInsert, 200) as $chunk) {
+                $rowPlaceholders = array_fill(0, count($chunk), '(?, ?, ?)');
+                $flatParams = array();
+                foreach ($chunk as $row) {
+                    $flatParams[] = $row[0];
+                    $flatParams[] = $row[1];
+                    $flatParams[] = $row[2];
+                }
+                $sql = 'INSERT IGNORE INTO db_lms_session_students (session_id, student_id, status) VALUES '
+                    . implode(', ', $rowPlaceholders);
+                $ok = $this->db->safeExec($sql, $flatParams);
+                if ($ok === false) {
+                    throw new \RuntimeException('Không thể tạo hàng loạt session_students.');
+                }
+                $created += max(0, $this->db->affectedRows());
+            }
+            if ($ownsTx) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($ownsTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('[LMS] bulk session_students creation failed: ' . $e->getMessage());
+            throw $e;
         }
 
         return $created;
@@ -456,33 +805,96 @@ class SessionService extends LmsService
             . ' where cc.status = ? and c.status = ? and c.deleted_at is null',
             array('active', 'active')
         );
+
+        // Legacy active classes without cycle rows remain supported during rollout.
+        $legacyClasses = $this->db->safeFetch(
+            'select c.id from db_lms_classes c where c.status = ? and c.deleted_at is null'
+            . ' and not exists (select 1 from db_lms_course_cycles cc where cc.class_id = c.id)',
+            array('active')
+        );
+
+        $cycleIds = array_values(array_unique(array_filter(array_map('intval', array_column($cycles, 'cycle_id')))));
+        $legacyClassIds = array_values(array_unique(array_filter(array_map('intval', array_column($legacyClasses, 'id')))));
+
+        // Preload toàn bộ existing slots cho cả cycle classes và legacy classes (BASE-PERF-01/02)
+        $allClassIds = array_values(array_unique(array_merge(
+            array_map('intval', array_column($cycles, 'class_id')),
+            $legacyClassIds
+        )));
+        $existingSlotsMap = $this->preloadExistingSlotsForClasses($allClassIds, $start, $end);
+
+        // Preload toàn bộ students, schedules và scheduled count để triệt tiêu hoàn toàn N+1 query
+        $cycleStudentsMap = array();
+        $cycleSchedulesMap = array();
+        $cycleSessionCountMap = array();
+        if (!empty($cycleIds)) {
+            $cycPh = implode(',', array_fill(0, count($cycleIds), '?'));
+
+            $stuRows = $this->db->safeFetch(
+                'select cycle_id, student_id from db_lms_cycle_students where cycle_id in (' . $cycPh . ') and status = ?',
+                array_merge($cycleIds, array('active'))
+            );
+            foreach ($stuRows as $sr) {
+                $cycleStudentsMap[(int) $sr['cycle_id']][] = (int) $sr['student_id'];
+            }
+
+            $schRows = $this->db->safeFetch(
+                'select cycle_id, day_of_week, start_time, effective_from, effective_to from db_lms_cycle_schedules where cycle_id in (' . $cycPh . ')',
+                $cycleIds
+            );
+            foreach ($schRows as $sr) {
+                $cycleSchedulesMap[(int) $sr['cycle_id']][] = $sr;
+            }
+
+            $cntRows = $this->db->safeFetch(
+                'select cycle_id, count(*) as c from db_lms_sessions where cycle_id in (' . $cycPh . ') group by cycle_id',
+                $cycleIds
+            );
+            foreach ($cntRows as $cr) {
+                $cycleSessionCountMap[(int) $cr['cycle_id']] = (int) $cr['c'];
+            }
+        }
+
+        $classSchedulesMap = array();
+        if (!empty($allClassIds)) {
+            $clsPh = implode(',', array_fill(0, count($allClassIds), '?'));
+            $clsSchRows = $this->db->safeFetch(
+                'select class_id, day_of_week, start_time, effective_from, effective_to from db_lms_schedules where class_id in (' . $clsPh . ')',
+                $allClassIds
+            );
+            foreach ($clsSchRows as $csr) {
+                $classSchedulesMap[(int) $csr['class_id']][] = $csr;
+            }
+        }
+
+        $legacyStudentsMap = array();
+        if (!empty($legacyClassIds)) {
+            $legPh = implode(',', array_fill(0, count($legacyClassIds), '?'));
+            $legStuRows = $this->db->safeFetch(
+                'select class_id, student_id from db_lms_class_students where class_id in (' . $legPh . ') and status = ?',
+                array_merge($legacyClassIds, array('active'))
+            );
+            foreach ($legStuRows as $lsr) {
+                $legacyStudentsMap[(int) $lsr['class_id']][] = (int) $lsr['student_id'];
+            }
+        }
+
         foreach ($cycles as $cycle) {
             $classId = (int) $cycle['class_id'];
             $cycleId = (int) $cycle['cycle_id'];
-            $students = $this->db->safeFetch(
-                'select student_id from db_lms_cycle_students where cycle_id = ? and status = ?',
-                array($cycleId, 'active')
-            );
+            $students = isset($cycleStudentsMap[$cycleId]) ? $cycleStudentsMap[$cycleId] : array();
             if (empty($students)) {
                 continue;
             }
-            $schedules = $this->db->safeFetch(
-                'select day_of_week, start_time, effective_from, effective_to'
-                . ' from db_lms_cycle_schedules where cycle_id = ?',
-                array($cycleId)
-            );
-            $scheduled = (int) $this->db->count('db_lms_sessions', 'cycle_id = ?', array($cycleId));
+            $schedules = isset($cycleSchedulesMap[$cycleId]) ? $cycleSchedulesMap[$cycleId] : array();
+            $scheduled = isset($cycleSessionCountMap[$cycleId]) ? $cycleSessionCountMap[$cycleId] : 0;
             $capacity = (int) $cycle['total_sessions'] > 0
                 ? max(0, (int) $cycle['total_sessions'] - $scheduled)
                 : 10000;
             if (empty($schedules)) {
                 // Match generateForCycle's compatibility fallback for classes
                 // whose legacy schedule was edited after cycle initialization.
-                $schedules = $this->db->safeFetch(
-                    'select day_of_week, start_time, effective_from, effective_to'
-                    . ' from db_lms_schedules where class_id = ?',
-                    array($classId)
-                );
+                $schedules = isset($classSchedulesMap[$classId]) ? $classSchedulesMap[$classId] : array();
             }
             $wouldCreate = 0;
             $day = strtotime($start);
@@ -496,11 +908,8 @@ class SessionService extends LmsService
                         || (!empty($schedule['effective_to']) && strcmp($dateStr, (string) $schedule['effective_to']) > 0)) {
                         continue;
                     }
-                    $session = $this->db->safeFetchOne(
-                        'select id from db_lms_sessions where class_id = ? and session_date = ? and start_time = ? limit 1',
-                        array($classId, $dateStr, $schedule['start_time'])
-                    );
-                    if (!empty($session)) {
+                    $slotKey = $classId . '|' . $dateStr . '|' . $this->normalizeSlotTime($schedule['start_time']);
+                    if (isset($existingSlotsMap[$slotKey])) {
                         // Existing rows were counted in the aggregate above.
                         continue;
                     }
@@ -511,22 +920,10 @@ class SessionService extends LmsService
             $count += min($wouldCreate, $capacity) * count($students);
         }
 
-        // Legacy active classes without cycle rows remain supported during rollout.
-        $legacyClasses = $this->db->safeFetch(
-            'select c.id from db_lms_classes c where c.status = ? and c.deleted_at is null'
-            . ' and not exists (select 1 from db_lms_course_cycles cc where cc.class_id = c.id)',
-            array('active')
-        );
         foreach ($legacyClasses as $class) {
             $classId = (int) $class['id'];
-            $students = $this->db->safeFetch(
-                'select student_id from db_lms_class_students where class_id = ? and status = ?',
-                array($classId, 'active')
-            );
-            $schedules = $this->db->safeFetch(
-                'select day_of_week, start_time, effective_from, effective_to from db_lms_schedules where class_id = ?',
-                array($classId)
-            );
+            $students = isset($legacyStudentsMap[$classId]) ? $legacyStudentsMap[$classId] : array();
+            $schedules = isset($classSchedulesMap[$classId]) ? $classSchedulesMap[$classId] : array();
             $day = strtotime($start);
             $endTs = strtotime($end);
             while ($day <= $endTs) {
@@ -538,11 +935,8 @@ class SessionService extends LmsService
                         || (!empty($schedule['effective_to']) && strcmp($dateStr, (string) $schedule['effective_to']) > 0)) {
                         continue;
                     }
-                    $exists = $this->db->safeFetchOne(
-                        'select id from db_lms_sessions where class_id = ? and session_date = ? and start_time = ? limit 1',
-                        array($classId, $dateStr, $schedule['start_time'])
-                    );
-                    if (empty($exists)) {
+                    $slotKey = $classId . '|' . $dateStr . '|' . $this->normalizeSlotTime($schedule['start_time']);
+                    if (!isset($existingSlotsMap[$slotKey])) {
                         $count += count($students);
                     }
                 }
@@ -561,15 +955,17 @@ class SessionService extends LmsService
      */
     public function computeHwDeadline($sessionDate, $deadlineTime = null)
     {
+        if ($deadlineTime === null || trim((string) $deadlineTime) === '') {
+            return null;
+        }
         $ts = strtotime((string) $sessionDate . ' +1 day');
         if ($ts === false) {
             return null;
         }
-        $time = ($deadlineTime === null || $deadlineTime === '') ? '12:00' : (string) $deadlineTime;
         // TIME column trả 'HH:MM:SS' → chỉ giữ 'HH:MM'
-        $time = substr($time, 0, 5);
+        $time = substr(trim((string) $deadlineTime), 0, 5);
         if ($time === '') {
-            $time = '12:00';
+            return null;
         }
         return date('Y-m-d', $ts) . ' ' . $time . ':00';
     }
@@ -604,33 +1000,59 @@ class SessionService extends LmsService
                 array((int) $session['class_id'], 'active')
             );
 
-        $count = 0;
+        $existing = $this->db->safeFetch(
+            'select student_id from db_lms_session_students where session_id = ?',
+            array($sessionId)
+        );
+        $existingMap = array();
+        foreach ($existing as $eRow) {
+            $existingMap[(int) $eRow['student_id']] = true;
+        }
+
+        $missingIds = array();
         foreach ($students as $row) {
-            $exists = $this->db->safeFetchOne(
-                'select id from db_lms_session_students where session_id = ? and student_id = ? limit 1',
-                array($sessionId, (int) $row['student_id'])
-            );
-            if (!empty($exists)) {
-                $count++;
-                continue;
-            }
-            try {
-                $ok = $this->db->insert('db_lms_session_students', array(
-                    'session_id' => $sessionId,
-                    'student_id' => (int) $row['student_id'],
-                    'status'     => 'not_submitted',
-                ));
-            } catch (\PDOException $e) {
-                if (!$this->isDuplicateKeyException($e)) {
-                    throw $e;
-                }
-                $ok = false;
-            }
-            if ($ok) {
-                $count++;
+            $stId = (int) $row['student_id'];
+            if (!isset($existingMap[$stId])) {
+                $missingIds[] = $stId;
             }
         }
-        return $count;
+
+        if (!empty($missingIds)) {
+            $placeholders = array();
+            $params = array();
+            foreach ($missingIds as $stId) {
+                $placeholders[] = '(?, ?, ?)';
+                $params[] = $sessionId;
+                $params[] = $stId;
+                $params[] = 'not_submitted';
+            }
+            $sql = 'insert ignore into db_lms_session_students (session_id, student_id, status) values '
+                . implode(', ', $placeholders);
+
+            $ownsTx = !$this->db->inTransaction();
+            if ($ownsTx) {
+                $this->db->beginTransaction();
+            }
+            try {
+                $ok = $this->db->safeExec($sql, $params);
+                if ($ok === false) {
+                    throw new \RuntimeException('Không thể tạo session_students.');
+                }
+                $inserted = $this->db->affectedRows();
+                if ($ownsTx) {
+                    $this->db->commit();
+                }
+                return count($existingMap) + max(0, $inserted);
+            } catch (\Throwable $e) {
+                if ($ownsTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                error_log('[LMS] ensureSessionStudents failed: ' . $e->getMessage());
+                throw $e;
+            }
+        }
+
+        return count($existingMap);
     }
 
     /** Detect MySQL duplicate-entry errors without hiding other DB failures. */
@@ -742,7 +1164,7 @@ class SessionService extends LmsService
         $row = $this->db->safeFetchOne(
             'select s.id, s.class_id, s.cycle_id, s.session_date, s.start_time, s.end_time, s.status,'
             . ' s.lesson_summary, s.hw_content, s.hw_deadline, s.hw_attached_files,'
-            . ' s.topic_id, s.topic_ids, s.summary_submitted_at,'
+            . ' s.topic_id, s.topic_ids, s.summary_submitted_at, s.is_summary_late,'
             . ' c.class_code, c.class_type, c.hw_deadline_time, c.subject_id,'
             . ' c.name as class_name, c.hw_check_hours'
             . ' from db_lms_sessions s'
@@ -810,15 +1232,15 @@ class SessionService extends LmsService
             return false;
         }
 
-        // BR deadline: chỉ sửa trước 12h trưa ngày kế tiếp buổi học
+        // BR deadline: 12h trưa ngày kế tiếp buổi học.
+        // Thay vì khóa cứng, hệ thống cho phép "Giao bài trễ" (Late Submission):
+        // Vẫn lưu bình thường cho học sinh có bài học, nhưng đánh cờ và ghi nhận 1 tick vi phạm cho GV.
         $deadline = $this->computeHwDeadline(
             (string) $session['session_date'],
             isset($session['hw_deadline_time']) ? $session['hw_deadline_time'] : null
         );
-        if ($deadline !== null && strcmp($this->now(), $deadline) > 0) {
-            $this->addError('summary', 'Đã quá hạn sửa lesson summary (12:00 trưa ngày kế tiếp buổi học).');
-            return false;
-        }
+        $isLate = ($deadline !== null && strcmp($this->now(), $deadline) > 0);
+        $this->lastUpdateLate = $isLate;
 
         // topic_ids: phải thuộc lộ trình của lớp (cycle/class topics)
         $topicIds = array();
@@ -859,7 +1281,15 @@ class SessionService extends LmsService
             $hwDeadline = str_replace('T', ' ', $hwDeadline) . ':00';
         }
         if ($hwDeadline === null) {
-            $hwDeadline = $deadline;
+            if ($isLate) {
+                // Nếu giáo viên giao bài trễ, gia hạn mặc định 3 ngày tính từ hôm nay lúc 23:59:59 để học sinh kịp làm
+                $hwDeadline = date('Y-m-d 23:59:59', strtotime('+3 days'));
+            } elseif ($deadline !== null) {
+                $hwDeadline = $deadline;
+            } else {
+                // Nếu lớp không áp dụng hạn giao bài, mặc định gia hạn +3 ngày tính từ hôm nay lúc 23:59:59
+                $hwDeadline = date('Y-m-d 23:59:59', strtotime('+3 days'));
+            }
         }
 
         // File đính kèm: merge hoặc thay thế
@@ -867,6 +1297,27 @@ class SessionService extends LmsService
         $attached = $replaceFiles
             ? array()
             : \Lms\UserService::decodeJsonArray(isset($session['hw_attached_files']) ? $session['hw_attached_files'] : array());
+
+        // Loại bỏ các file cũ được đánh dấu xoá
+        $removeFiles = isset($in['remove_hw_files']) ? (array) $in['remove_hw_files'] : (isset($in['remove_files']) ? (array) $in['remove_files'] : array());
+        if (!empty($removeFiles) && !empty($attached)) {
+            $filtered = array();
+            foreach ($attached as $item) {
+                $itemStr = (string) $item;
+                if (!in_array($itemStr, $removeFiles, true)) {
+                    $filtered[] = $item;
+                } else {
+                    if (strpos($itemStr, '..') === false && strpos($itemStr, 'hw/') === 0) {
+                        $fullPath = lms_upload_dir() . '/' . ltrim($itemStr, '/\\');
+                        if (is_file($fullPath)) {
+                            @unlink($fullPath);
+                        }
+                    }
+                }
+            }
+            $attached = $filtered;
+        }
+
         if ($files !== null) {
             $month = date('Ym', strtotime((string) $session['session_date']));
             $res = lms_save_files($files, 'hw/' . $month);
@@ -875,8 +1326,8 @@ class SessionService extends LmsService
                 return false;
             }
             $attached = array_merge($attached, $res['paths']);
-            if (count($attached) > 4) {
-                $this->addError('hw_files', 'Tổng số file đính kèm không quá 4.');
+            if (count($attached) > self::MAX_ATTACHED_FILES) {
+                $this->addError('hw_files', 'Tổng số file đính kèm không quá ' . self::MAX_ATTACHED_FILES . '.');
                 return false;
             }
         }
@@ -896,14 +1347,40 @@ class SessionService extends LmsService
             'summary_submitted_at' => $this->now(),
         );
 
-        // session_date <= hôm nay → đánh dấu finished (BR-TICK-01 cần finished
-        // + summary_submitted_at để cron quết tick trễ)
-        if (strcmp((string) $session['session_date'], date('Y-m-d')) <= 0) {
+        if ($isLate || !empty($session['is_summary_late'])) {
+            $data['is_summary_late'] = 1;
+        }
+
+        // REMAIN-LOGIC-01: Chỉ chuyển sang finished khi đã qua thời điểm kết thúc buổi học (session_date + end_time)
+        $endTimeStr = !empty($session['end_time']) ? (string) $session['end_time'] : '00:00:00';
+        $sessionEnd = strtotime((string) $session['session_date'] . ' ' . $endTimeStr);
+        if ($sessionEnd !== false && time() >= $sessionEnd) {
             $data['status'] = 'finished';
         }
 
-        $ok = $this->db->update('db_lms_sessions', $data, 'id = ?', array($sessionId));
-        if (!$ok) {
+        $ownsTx = !$this->db->inTransaction();
+        if ($ownsTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $ok = $this->db->update('db_lms_sessions', $data, 'id = ?', array($sessionId));
+            if (!$ok) {
+                throw new \RuntimeException('Không thể lưu lesson summary. Vui lòng thử lại.');
+            }
+            if (isset($data['status']) && $data['status'] === 'finished'
+                && (string) $session['status'] !== 'finished') {
+                $recRes = (new CourseCycleService($this->db))->recordFinishedSessions(array($sessionId));
+                if ($recRes === false) {
+                    throw new \RuntimeException('Không thể ghi nhận tiến độ hoàn thành buổi học.');
+                }
+            }
+            if ($ownsTx) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($ownsTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             $this->addError('system', 'Không thể lưu lesson summary. Vui lòng thử lại.');
             return false;
         }
@@ -912,13 +1389,132 @@ class SessionService extends LmsService
             'select * from db_lms_sessions where id = ? limit 1',
             array($sessionId)
         );
-        if (isset($data['status']) && $data['status'] === 'finished'
-            && (string) $session['status'] !== 'finished') {
-            (new CourseCycleService($this->db))->recordFinishedSessions(array($sessionId));
-        }
         $this->audit('update_lesson_summary', 'sessions', $sessionId, $before, $after, 'teacher');
 
+        // Giao bài trễ: Tự động ghi nhận 1 tick vi phạm cho giáo viên (idempotent, không ghi đè nếu cron đã tạo)
+        if ($isLate) {
+            $violationDate = date('Y-m-d', strtotime((string) $session['session_date'] . ' +1 day'));
+            $this->recordLateLessonSummaryViolation(
+                $teacherId,
+                (int) $session['class_id'],
+                $sessionId,
+                $violationDate
+            );
+        }
+
+        // Gửi thông báo chuông cho toàn bộ học sinh active trong lớp khi có BTVN
+        if ($hwContent !== '' || !empty($attached)) {
+            $classId = (int) $session['class_id'];
+            $students = $this->db->safeFetch(
+                'select student_id from db_lms_class_students where class_id = ? and status = ?',
+                array($classId, 'active')
+            );
+            if (!empty($students)) {
+                $studentIds = array();
+                foreach ($students as $st) {
+                    $studentIds[] = (int) $st['student_id'];
+                }
+                $classCode = isset($session['class_code']) ? (string) $session['class_code'] : '';
+                $sessDate = date('d/m', strtotime((string) $session['session_date']));
+                $title = 'Bài tập về nhà mới: ' . $classCode . ' - Buổi ' . $sessDate;
+                $msg = 'Giáo viên đã giao bài tập về nhà.';
+                if ($hwDeadline !== null) {
+                    $msg .= ' Hạn nộp: ' . date('H:i d/m/Y', strtotime($hwDeadline)) . '.';
+                }
+                $linkUrl = function_exists('lms_url_to')
+                    ? lms_url_to('student', 'lms-lich-hoc', 'buoi', array('id' => $sessionId))
+                    : '/lms/student/lms-lich-hoc/buoi?id=' . $sessionId;
+
+                try {
+                    (new NotificationService($this->db))->notifyMany($studentIds, 'homework_assigned', $title, $msg, $linkUrl);
+                } catch (\Throwable $e) {
+                    error_log('[LMS notif saveLessonSummary] session=' . $sessionId . ': ' . $e->getMessage());
+                }
+            }
+        }
+
         return true;
+    }
+
+    /**
+     * Ghi nhận 1 tick vi phạm giao bài trễ (late_lesson_summary) cho giáo viên (idempotent).
+     *
+     * @param int    $teacherId
+     * @param int    $classId
+     * @param int    $sessionId
+     * @param string $violationDate Y-m-d
+     * @return bool
+     */
+    protected function recordLateLessonSummaryViolation($teacherId, $classId, $sessionId, $violationDate)
+    {
+        $teacherId = (int) $teacherId;
+        $classId = (int) $classId;
+        $sessionId = (int) $sessionId;
+        $violationDate = trim((string) $violationDate);
+
+        if ($teacherId <= 0 || $sessionId <= 0 || $violationDate === '') {
+            return false;
+        }
+
+        // Idempotency: Kiểm tra xem đã có tick cho buổi học này chưa
+        $exists = $this->db->safeFetchOne(
+            'select id from db_lms_violations'
+            . ' where teacher_id = ? and session_id = ? and reason = ? and violation_date = ? limit 1',
+            array($teacherId, $sessionId, TickService::REASON_LESSON_SUMMARY, $violationDate)
+        );
+        if (!empty($exists)) {
+            return true;
+        }
+
+        $ok = $this->db->insert('db_lms_violations', array(
+            'teacher_id'     => $teacherId,
+            'class_id'       => $classId > 0 ? $classId : null,
+            'session_id'     => $sessionId,
+            'tick_amount'    => 1,
+            'reason'         => TickService::REASON_LESSON_SUMMARY,
+            'note'           => 'Giáo viên cập nhật tóm tắt bài học trễ hạn (sau 12:00 trưa ngày kế tiếp)',
+            'auto_generated' => 1,
+            'violation_date' => $violationDate,
+            'created_by'     => null,
+        ));
+
+        if ($ok) {
+            $violationId = (int) $this->db->insertId;
+            $this->audit(
+                'tick_late_lesson_summary_manual_submit',
+                'violations',
+                $violationId,
+                null,
+                array(
+                    'session_id'     => $sessionId,
+                    'teacher_id'     => $teacherId,
+                    'violation_date' => $violationDate,
+                ),
+                'teacher'
+            );
+
+            // Gửi thông báo cho giáo viên
+            $title = 'Ghi nhận 1 tick vi phạm: Giao bài trễ hạn';
+            $msg   = 'Bạn đã cập nhật tóm tắt buổi học trễ hơn thời hạn quy định (12:00 trưa ngày kế tiếp). Hệ thống đã tự động ghi nhận 1 tick vi phạm.';
+            $link  = function_exists('lms_url_to')
+                ? lms_url_to('teacher', 'lms-lich-day', 'buoi', array('id' => $sessionId))
+                : '/lms/teacher/lms-lich-day/buoi?id=' . $sessionId;
+
+            try {
+                (new NotificationService($this->db))->notify(
+                    $teacherId,
+                    'violation_tick_late_summary',
+                    $title,
+                    $msg,
+                    $link
+                );
+            } catch (\Throwable $e) {
+                error_log('[LMS notif recordLateLessonSummaryViolation] session=' . $sessionId . ': ' . $e->getMessage());
+            }
+            return true;
+        }
+
+        return false;
     }
 
     /**
@@ -960,11 +1556,12 @@ class SessionService extends LmsService
      *
      * @param int         $sessionStudentId
      * @param int         $teacherId
-     * @param array       $in grade, teacher_feedback_text
+     * @param array       $in grade, teacher_feedback_text, session_id
      * @param array|null  $files $_FILES['teacher_feedback_files']
+     * @param int|null    $sessionId ID buổi học để ràng buộc chặt chẽ (BASE-SEC-05)
      * @return bool
      */
-    public function gradeHomework($sessionStudentId, $teacherId, array $in, $files = null)
+    public function gradeHomework($sessionStudentId, $teacherId, array $in, $files = null, $sessionId = null)
     {
         $this->clearErrors();
 
@@ -975,6 +1572,13 @@ class SessionService extends LmsService
             return false;
         }
 
+        $expectedSessionId = 0;
+        if ($sessionId !== null && (int) $sessionId > 0) {
+            $expectedSessionId = (int) $sessionId;
+        } elseif (isset($in['session_id']) && (int) $in['session_id'] > 0) {
+            $expectedSessionId = (int) $in['session_id'];
+        }
+
         $row = $this->db->safeFetchOne(
             'select ss.id, ss.student_id, ss.hw_submitted_at, ss.teacher_feedback_files,'
             . ' ses.session_date, ses.id as session_id,'
@@ -983,11 +1587,12 @@ class SessionService extends LmsService
             . ' join db_lms_sessions ses on ses.id = ss.session_id'
             . ' join db_lms_classes c on c.id = ses.class_id and c.deleted_at is null'
             . ' where ss.id = ? and c.teacher_id = ?'
+            . ($expectedSessionId > 0 ? ' and ses.id = ' . (int) $expectedSessionId : '')
             . ' limit 1',
             array($sessionStudentId, $teacherId)
         );
         if (empty($row) || !is_array($row)) {
-            $this->addError('system', 'Bài tập về nhà không tồn tại hoặc không thuộc lớp của bạn.');
+            $this->addError('system', 'Bài tập về nhà không tồn tại, không thuộc buổi học hoặc không thuộc lớp của bạn.');
             return false;
         }
 
@@ -1006,6 +1611,27 @@ class SessionService extends LmsService
         $attached = \Lms\UserService::decodeJsonArray(
             isset($row['teacher_feedback_files']) ? $row['teacher_feedback_files'] : array()
         );
+
+        // Loại bỏ các file chấm cũ được đánh dấu xoá
+        $removeFiles = isset($in['remove_teacher_feedback_files']) ? (array) $in['remove_teacher_feedback_files'] : (isset($in['remove_feedback_files']) ? (array) $in['remove_feedback_files'] : (isset($in['remove_files']) ? (array) $in['remove_files'] : array()));
+        if (!empty($removeFiles) && !empty($attached)) {
+            $filtered = array();
+            foreach ($attached as $item) {
+                $itemStr = (string) $item;
+                if (!in_array($itemStr, $removeFiles, true)) {
+                    $filtered[] = $item;
+                } else {
+                    if (strpos($itemStr, '..') === false && strpos($itemStr, 'feedback/') === 0) {
+                        $fullPath = lms_upload_dir() . '/' . ltrim($itemStr, '/\\');
+                        if (is_file($fullPath)) {
+                            @unlink($fullPath);
+                        }
+                    }
+                }
+            }
+            $attached = $filtered;
+        }
+
         if ($files !== null) {
             $month = date('Ym', strtotime((string) $row['session_date']));
             $res = lms_save_files($files, 'feedback/' . $month);
@@ -1014,8 +1640,8 @@ class SessionService extends LmsService
                 return false;
             }
             $attached = array_merge($attached, $res['paths']);
-            if (count($attached) > 4) {
-                $this->addError('teacher_feedback_files', 'Tổng số file đính kèm không quá 4.');
+            if (count($attached) > self::MAX_ATTACHED_FILES) {
+                $this->addError('teacher_feedback_files', 'Tổng số file đính kèm không quá ' . self::MAX_ATTACHED_FILES . '.');
                 return false;
             }
         }
@@ -1055,6 +1681,21 @@ class SessionService extends LmsService
             array($sessionStudentId)
         );
         $this->audit('grade_homework', 'session_students', $sessionStudentId, $before, $after, 'teacher');
+
+        try {
+            $studentId = (int) $row['student_id'];
+            $sessionDate = (string) $row['session_date'];
+            $gradeText = ($grade !== null) ? ('Điểm: ' . $grade . '/20. ') : '';
+            $this->notif->notify(
+                $studentId,
+                'homework_graded',
+                'Kết quả chấm bài tập về nhà',
+                'Giáo viên đã chấm bài tập buổi ngày ' . date('d/m/Y', strtotime($sessionDate)) . '. ' . $gradeText,
+                function_exists('lms_url_to') ? lms_url_to('student', 'lms-lich-hoc', 'buoi', array('id' => (int) $row['session_id'])) : 'lms/student/lms-lich-hoc/buoi?id=' . (int) $row['session_id']
+            );
+        } catch (\Throwable $e) {
+            error_log('[LMS notif gradeHomework] ' . $e->getMessage());
+        }
 
         return true;
     }

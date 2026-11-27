@@ -130,8 +130,11 @@ class PasswordResetService extends LmsService
                 array(hash('sha256', $token), (int) $row['id'])
             );
             $this->db->commit();
-        } catch (\Exception $e) {
-            $this->db->rollBack();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log(sprintf('[LMS][PasswordResetService] verifyOtp failed: %s', $e->getMessage()));
             return null;
         }
         return $token;

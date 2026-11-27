@@ -70,6 +70,18 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
 <form method="post" action="<?= e($formUrl) ?>" class="lms-form" id="lmsClassForm" novalidate>
     <input type="hidden" name="csrf_token" value="<?= e(lms_csrf_token()) ?>">
 
+    <?php if ($isEditMode): ?>
+        <div class="d-flex justify-content-end mb-3">
+            <?php lms_component('button', array(
+                'href'    => lms_url($alias, 'lich-hoc', array('id' => $formId)),
+                'label'   => 'Lịch học lớp này',
+                'icon'    => 'fa-solid fa-calendar-days me-1',
+                'variant' => 'outline-primary',
+                'size'    => 'sm',
+            )); ?>
+        </div>
+    <?php endif; ?>
+
     <div class="row">
         <div class="col-lg-8">
 
@@ -357,20 +369,28 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
 
                 <!-- 1. Hạn giao BTVN -->
                 <?php
+                $hwDeadlineEnabled = !empty($_POST)
+                    ? !empty($_POST['hw_deadline_enabled'])
+                    : (!empty($isEditMode) ? (!empty($row['hw_deadline_time'])) : true);
+                $hwDeadlineValue = lms_form_old($_POST, $row, 'hw_deadline_time', '12:00');
+                if ($hwDeadlineValue === null || $hwDeadlineValue === '') {
+                    $hwDeadlineValue = '12:00';
+                }
                 ob_start();
                 ?>
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     <!-- Toggle switch -->
                     <div class="form-check form-switch me-1 mb-0">
-                        <input class="form-check-input" type="checkbox" id="sw-hw-deadline" checked style="cursor: pointer;">
+                        <input type="hidden" name="hw_deadline_enabled" value="0">
+                        <input class="form-check-input" type="checkbox" id="sw-hw-deadline" name="hw_deadline_enabled" value="1" <?= $hwDeadlineEnabled ? 'checked' : '' ?> style="cursor: pointer;">
                     </div>
                     <!-- Input giờ -->
-                    <div style="width: 120px;">
+                    <div style="width: 120px;" id="wrapper-hw-deadline" class="<?= $hwDeadlineEnabled ? '' : 'opacity-50' ?>">
                         <?php lms_component('form/input', array(
                             'type'    => 'time',
                             'id'      => 'fld-hw-deadline',
                             'name'    => 'hw_deadline_time',
-                            'value'   => lms_form_old($_POST, $row, 'hw_deadline_time', '12:00'),
+                            'value'   => $hwDeadlineValue,
                             'class'   => 'text-center',
                             'bare'    => true,
                         )); ?>
@@ -406,20 +426,28 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
 
                 <!-- 2. Hạn check BTVN -->
                 <?php
+                $hwCheckEnabled = !empty($_POST)
+                    ? !empty($_POST['hw_check_enabled'])
+                    : (!empty($isEditMode) ? ((int) ($row['hw_check_hours'] ?? 0) > 0) : true);
+                $hwCheckHoursValue = lms_form_old($_POST, $row, 'hw_check_hours', '24');
+                if ((int) $hwCheckHoursValue <= 0) {
+                    $hwCheckHoursValue = '24';
+                }
                 ob_start();
                 ?>
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     <!-- Toggle switch -->
                     <div class="form-check form-switch me-1 mb-0">
-                        <input class="form-check-input" type="checkbox" id="sw-hw-check" checked style="cursor: pointer;">
+                        <input type="hidden" name="hw_check_enabled" value="0">
+                        <input class="form-check-input" type="checkbox" id="sw-hw-check" name="hw_check_enabled" value="1" <?= $hwCheckEnabled ? 'checked' : '' ?> style="cursor: pointer;">
                     </div>
                     <!-- Input số giờ -->
-                    <div style="width: 85px;">
+                    <div style="width: 85px;" id="wrapper-hw-check" class="<?= $hwCheckEnabled ? '' : 'opacity-50' ?>">
                         <?php lms_component('form/input', array(
                             'type'    => 'number',
                             'id'      => 'fld-hw-check',
                             'name'    => 'hw_check_hours',
-                            'value'   => lms_form_old($_POST, $row, 'hw_check_hours', '0'),
+                            'value'   => $hwCheckHoursValue,
                             'class'   => 'text-center',
                             'attrs'   => array('min' => 0, 'max' => 720),
                             'bare'    => true,
@@ -457,20 +485,28 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
 
                 <!-- 3. Hạn chấm test -->
                 <?php
+                $testGraceEnabled = !empty($_POST)
+                    ? !empty($_POST['test_grace_enabled'])
+                    : (!empty($isEditMode) ? ((int) ($row['test_grace_hours'] ?? 0) > 0) : true);
+                $testGraceHoursValue = lms_form_old($_POST, $row, 'test_grace_hours', '72');
+                if ((int) $testGraceHoursValue <= 0) {
+                    $testGraceHoursValue = '72';
+                }
                 ob_start();
                 ?>
                 <div class="d-flex flex-wrap align-items-center gap-2">
                     <!-- Toggle switch -->
                     <div class="form-check form-switch me-1 mb-0">
-                        <input class="form-check-input" type="checkbox" id="sw-test-grace" checked style="cursor: pointer;">
+                        <input type="hidden" name="test_grace_enabled" value="0">
+                        <input class="form-check-input" type="checkbox" id="sw-test-grace" name="test_grace_enabled" value="1" <?= $testGraceEnabled ? 'checked' : '' ?> style="cursor: pointer;">
                     </div>
                     <!-- Input số giờ -->
-                    <div style="width: 85px;">
+                    <div style="width: 85px;" id="wrapper-test-grace" class="<?= $testGraceEnabled ? '' : 'opacity-50' ?>">
                         <?php lms_component('form/input', array(
                             'type'    => 'number',
                             'id'      => 'fld-test-grace',
                             'name'    => 'test_grace_hours',
-                            'value'   => lms_form_old($_POST, $row, 'test_grace_hours', '72'),
+                            'value'   => $testGraceHoursValue,
                             'class'   => 'text-center',
                             'attrs'   => array('min' => 0, 'max' => 720),
                             'bare'    => true,
@@ -648,7 +684,7 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
                 }
 
                 $settingNote.text('mặc định cho lớp đông người:');
-                if ($hwCheckInput.val() === '0' || $hwCheckInput.val() === '') {
+                if (!isEditMode && ($hwCheckInput.val() === '0' || $hwCheckInput.val() === '')) {
                     $hwCheckInput.val('24');
                 }
             } else {
@@ -665,7 +701,7 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
                 }
 
                 $settingNote.text('mặc định cho lớp 1-1:');
-                if ($hwCheckInput.val() === '24') {
+                if (!isEditMode && $hwCheckInput.val() === '24') {
                     $hwCheckInput.val('0');
                 }
             }
@@ -679,6 +715,26 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
             var val = $(this).val();
             $multiSelect.val(val ? [val] : []).trigger('change.select2');
         });
+
+        // Bật / tắt các cấu hình hạn: Hạn giao BTVN, Hạn check BTVN, Hạn chấm test
+        function bindSettingToggle(switchSelector, wrapSelector) {
+            $(switchSelector).on('change', function () {
+                var enabled = $(this).is(':checked');
+                var $wrap = $(wrapSelector);
+                if (enabled) {
+                    $wrap.removeClass('opacity-50').css('pointer-events', 'auto');
+                } else {
+                    $wrap.addClass('opacity-50').css('pointer-events', 'none');
+                }
+            });
+            if (!$(switchSelector).is(':checked')) {
+                $(wrapSelector).addClass('opacity-50').css('pointer-events', 'none');
+            }
+        }
+
+        bindSettingToggle('#sw-hw-deadline', '#wrapper-hw-deadline');
+        bindSettingToggle('#sw-hw-check', '#wrapper-hw-check');
+        bindSettingToggle('#sw-test-grace', '#wrapper-test-grace');
 
         })(window.jQuery);
     });

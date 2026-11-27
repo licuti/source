@@ -29,8 +29,14 @@ $classes = $d->safeFetch(
     . '    \' \', time_format(sch.start_time, \'%H:%i\'), \' - \', time_format(sch.end_time, \'%H:%i\'))'
     . '    order by sch.day_of_week, sch.start_time separator \'|\')'
     . '  from db_lms_cycle_schedules sch'
-    . '  join db_lms_course_cycles cc on cc.id = sch.cycle_id and cc.status = \'active\''
+    . '  join db_lms_course_cycles cc on cc.id = sch.cycle_id'
     . '  where cc.class_id = c.id'
+    . '    and cc.id = ('
+    . '      select cc2.id from db_lms_course_cycles cc2'
+    . '      where cc2.class_id = c.id and cc2.status in (\'active\', \'completed\')'
+    . '      order by case when cc2.status = \'active\' then 0 else 1 end, cc2.cycle_no desc, cc2.id desc'
+    . '      limit 1'
+    . '    )'
     . '    and sch.effective_from <= ?'
     . '    and (sch.effective_to is null or sch.effective_to >= ?)) as schedule_lines'
     . ' from db_lms_class_students cs'
@@ -48,10 +54,13 @@ $upcomingRows = $d->safeFetch(
     . ' from db_lms_session_students ss2'
     . ' join db_lms_sessions s on s.id = ss2.session_id'
     . ' join db_lms_classes c on c.id = s.class_id and c.deleted_at is null'
+    . ' join db_lms_course_cycles cc on cc.class_id = c.id and cc.status = ?'
+    . ' join db_lms_cycle_students cs on cs.cycle_id = cc.id and cs.student_id = ? and cs.status = ?'
     . ' where ss2.student_id = ? and s.status = ?'
+    . '   and (s.cycle_id = cc.id or s.cycle_id is null)'
     . '   and timestamp(s.session_date, s.start_time) >= now()'
     . ' order by s.session_date, s.start_time limit 10',
-    array($studentId, 'upcoming')
+    array('active', $studentId, 'active', $studentId, 'upcoming')
 );
 $upcoming = array();
 $courseSvc = new \Lms\StudentCourseService($d);

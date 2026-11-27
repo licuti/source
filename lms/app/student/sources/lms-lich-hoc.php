@@ -134,12 +134,14 @@ function lmlh_session_title(array $session)
  */
 function lmlh_submission_label($status)
 {
-    $map = array(
-        'not_submitted'     => array('Chưa nộp BTVN', 'lms-badge-danger'),
-        'submitted_on_time' => array('Đã nộp đúng hạn', 'lms-badge-success'),
-        'submitted_late'    => array('Đã nộp trễ hạn', 'lms-badge-danger'),
-    );
-    return isset($map[$status]) ? $map[$status] : array((string) $status, 'lms-badge-secondary');
+    $def = \LmsEnum::definition('hw_submission_statuses', $status);
+    if ($def === null) {
+        if ($status !== '' && $status !== null) {
+            error_log('[LMS] Unknown submission status: ' . (string) $status);
+        }
+        return array('Không xác định', 'lms-badge-secondary');
+    }
+    return array($def['label'], $def['badge']);
 }
 
 // ===================== Action: man (calendar tuần) =====================

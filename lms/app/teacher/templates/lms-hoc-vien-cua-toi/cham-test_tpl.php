@@ -239,9 +239,9 @@ $backUrl = lms_url('lms-hoc-vien-cua-toi', 'chi-tiet', array(
                             'label' => 'File chấm / nhận xét của giáo viên (tùy chọn)',
                             'existing' => $feedbackFiles,
                             'existing_label' => 'Đã gửi',
-                            'max_files' => 4,
-                            'max_size_mb' => 20,
-                            'hint' => 'Kéo thả hoặc chọn tối đa 4 tệp · ≤ 20MB/tệp',
+                            'max_files' => 50,
+                            'max_size_mb' => 50,
+                            'hint' => 'Kéo thả hoặc chọn tối đa 50 tệp · ≤ 50MB/tệp',
                             'browse_text' => 'chọn tệp nhận xét',
                         )); ?>
 

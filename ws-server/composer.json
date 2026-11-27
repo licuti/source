@@ -1,0 +1,12 @@
+{
+    "name": "phuongnamv/lms-ws-server",
+    "description": "Workerman WebSocket server cho LMS MasterStudy",
+    "type": "project",
+    "require": {
+        "php": ">=7.3",
+        "workerman/workerman": "^4.1"
+    },
+    "config": {
+        "vendor-dir": "vendor"
+    }
+}

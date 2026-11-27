@@ -226,27 +226,35 @@ $selDistricts = isset($profile['teachable_districts']) && is_array($profile['tea
             $date = (string) $cell['date'];
             foreach ($cell['sessions'] as $ses) {
                 $variant = lms_cal_variant((string) $ses['status'], lms_cal_missing_hw($ses));
-                $footer = '';
+                $footerAction = null;
                 if ($canEdit && (string) $ses['status'] === 'upcoming'
                     && (string) $ses['session_date'] >= date('Y-m-d')) {
-                    $footer = '<button type="button" class="lms-cal-edit"'
-                        . ' data-bs-toggle="modal" data-bs-target="#lmld-modal-edit"'
-                        . ' data-session-id="' . (int) $ses['id'] . '"'
-                        . ' data-class-id="' . (int) $ses['class_id'] . '"'
-                        . ' data-class-name="' . e((string) $ses['class_name']) . '"'
-                        . ' data-session-date="' . e((string) $ses['session_date']) . '">Chỉnh lịch</button>';
+                    $footerAction = array(
+                        'tag'   => 'button',
+                        'class' => 'lms-cal-edit',
+                        'label' => 'Chỉnh lịch',
+                        'attrs' => array(
+                            'type'              => 'button',
+                            'data-bs-toggle'    => 'modal',
+                            'data-bs-target'    => '#lmld-modal-edit',
+                            'data-session-id'   => (int) $ses['id'],
+                            'data-class-id'     => (int) $ses['class_id'],
+                            'data-class-name'   => (string) $ses['class_name'],
+                            'data-session-date' => (string) $ses['session_date'],
+                        ),
+                    );
                 }
                 $lane = lms_cal_lane_of($calLanes, $date, 's' . (int) $ses['id']);
                 $html .= lms_component_render('calendar_week_event', array(
-                    'variant' => $variant,
-                    'title'   => (string) $ses['class_name'],
-                    'start'   => (string) $ses['start_time'],
-                    'end'     => (string) $ses['end_time'],
-                    'lane'    => $lane['lane'],
-                    'lanes'   => $lane['lanes'],
-                    'href'    => lms_url($alias, 'buoi', array('id' => (int) $ses['id'], 'week' => $weekMonday)),
-                    'flag'    => $variant === 'missing' ? '✗' : '',
-                    'footer'  => $footer,
+                    'variant'       => $variant,
+                    'title'         => (string) $ses['class_name'],
+                    'start'         => (string) $ses['start_time'],
+                    'end'           => (string) $ses['end_time'],
+                    'lane'          => $lane['lane'],
+                    'lanes'         => $lane['lanes'],
+                    'href'          => lms_url($alias, 'buoi', array('id' => (int) $ses['id'], 'week' => $weekMonday)),
+                    'flag_text'     => $variant === 'missing' ? '✗' : '',
+                    'footer_action' => $footerAction,
                 ));
             }
             // Lịch trống = dải nền full chiều ngang, nằm sau thẻ buổi học (z-index thấp hơn)

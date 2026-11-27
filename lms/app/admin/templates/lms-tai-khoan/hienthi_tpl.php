@@ -239,11 +239,11 @@ $studentStatusLabels = $studentStatuses;
                                        class="lms-action-link">Chi tiết</a>
                                     <span class="text-muted">|</span>
                                     <?php if ($isLocked): ?>
-                                        <a href="<?= e(lms_url($alias, 'mo-hoc-vien', array('id' => (int) $st['id']))) ?>" 
+                                        <a href="<?= e(lms_url($alias, 'mo-hoc-vien', array('id' => (int) $st['id']))) ?>" data-lms-post 
                                            class="text-success text-decoration-underline" 
                                            onclick="return confirm('Mở khoá tài khoản này?');">Mở</a>
                                     <?php else: ?>
-                                        <a href="<?= e(lms_url($alias, 'khoa-hoc-vien', array('id' => (int) $st['id']))) ?>" 
+                                        <a href="<?= e(lms_url($alias, 'khoa-hoc-vien', array('id' => (int) $st['id']))) ?>" data-lms-post 
                                            class="lms-action-link" 
                                            onclick="return confirm('Bạn chắc chắn muốn khoá tài khoản này?');">Khoá</a>
                                     <?php endif; ?>
@@ -404,11 +404,11 @@ $studentStatusLabels = $studentStatuses;
                                        class="lms-action-link">Chi tiết</a>
                                     <span class="text-muted">|</span>
                                     <?php if ($isLocked): ?>
-                                        <a href="<?= e(lms_url($alias, 'mo-giao-vien', array('id' => (int) $t['id']))) ?>" 
+                                        <a href="<?= e(lms_url($alias, 'mo-giao-vien', array('id' => (int) $t['id']))) ?>" data-lms-post 
                                            class="text-success text-decoration-underline" 
                                            onclick="return confirm('Mở khoá tài khoản giáo viên này?');">Mở</a>
                                     <?php else: ?>
-                                        <a href="<?= e(lms_url($alias, 'khoa-giao-vien', array('id' => (int) $t['id']))) ?>" 
+                                        <a href="<?= e(lms_url($alias, 'khoa-giao-vien', array('id' => (int) $t['id']))) ?>" data-lms-post 
                                            class="lms-action-link" 
                                            onclick="return confirm('Bạn chắc chắn muốn khoá tài khoản giáo viên này?');">Khoá</a>
                                     <?php endif; ?>
@@ -726,16 +726,25 @@ $defaultMonthEnd   = date('Y-m-t');
             if (!alertBox) {
                 return;
             }
-            alertBox.className = 'alert alert-' + type + ' mb-3';
-            var html = '<div>' + String(message || '') + '</div>';
-            if (Array.isArray(warnings) && warnings.length > 0) {
-                html += '<ul class="mb-0 mt-1 small">';
-                warnings.forEach(function (w) {
-                    html += '<li>' + String(w) + '</li>';
-                });
-                html += '</ul>';
+            var allowedTypes = ['success', 'danger', 'warning', 'info'];
+            var safeType = allowedTypes.indexOf(String(type)) !== -1 ? String(type) : 'info';
+            alertBox.className = 'alert alert-' + safeType + ' mb-3';
+            while (alertBox.firstChild) {
+                alertBox.removeChild(alertBox.firstChild);
             }
-            alertBox.innerHTML = html;
+            var msgDiv = document.createElement('div');
+            msgDiv.textContent = String(message || '');
+            alertBox.appendChild(msgDiv);
+            if (Array.isArray(warnings) && warnings.length > 0) {
+                var ul = document.createElement('ul');
+                ul.className = 'mb-0 mt-1 small';
+                warnings.forEach(function (w) {
+                    var li = document.createElement('li');
+                    li.textContent = String(w);
+                    ul.appendChild(li);
+                });
+                alertBox.appendChild(ul);
+            }
             alertBox.classList.remove('d-none');
 
             if (typeof Toastify === 'function') {
@@ -744,7 +753,7 @@ $defaultMonthEnd   = date('Y-m-t');
                     duration: 3000,
                     gravity: 'top',
                     position: 'right',
-                    backgroundColor: type === 'danger' ? '#dc2626' : '#16a34a'
+                    backgroundColor: safeType === 'danger' ? '#dc2626' : '#16a34a'
                 }).showToast();
             }
         }

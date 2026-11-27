@@ -1,6 +1,13 @@
 # Tu dong sinh boi lms_upload_dir() — cấm execute PHP trong uploads
-php_flag engine off
-RemoveHandler .php .phtml .php3 .php4 .php5 .php7
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_mime.c>
+    RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .phar
+</IfModule>
 <FilesMatch "\.(?i:php|php3|php4|php5|php7|phtml|phar)$">
     Require all denied
 </FilesMatch>

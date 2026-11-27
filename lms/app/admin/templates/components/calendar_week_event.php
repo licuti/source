@@ -39,13 +39,15 @@ $end        = isset($end) ? substr(trim((string) $end), 0, 5) : '';
 $showTime   = !isset($show_time) || (bool) $show_time;
 $href       = isset($href) ? (string) $href : '';
 $attrs      = isset($attrs) && is_array($attrs) ? $attrs : array();
-$tooltip    = isset($tooltip) ? (string) $tooltip : '';
-$flag       = isset($flag) ? (string) $flag : '';
-$footer     = isset($footer) ? (string) $footer : '';
-$extraClass = isset($class) ? (string) $class : '';
-$lane       = isset($lane) ? max(0, (int) $lane) : 0;
-$lanes      = isset($lanes) ? max(1, (int) $lanes) : 1;
-$hourHeight = isset($hour_height) ? (int) $hour_height : LMS_CAL_HOUR_H;
+$tooltip      = isset($tooltip) ? (string) $tooltip : '';
+$flagText     = isset($flag_text) ? (string) $flag_text : (isset($flag) ? (string) $flag : '');
+$footerAction = isset($footer_action) && is_array($footer_action) ? $footer_action : null;
+$footerText   = isset($footer_text) ? (string) $footer_text : '';
+$footerLegacy = isset($footer) ? (string) $footer : '';
+$extraClass   = isset($class) ? (string) $class : '';
+$lane         = isset($lane) ? max(0, (int) $lane) : 0;
+$lanes        = isset($lanes) ? max(1, (int) $lanes) : 1;
+$hourHeight   = isset($hour_height) ? (int) $hour_height : LMS_CAL_HOUR_H;
 
 $classes = 'lms-cal-event lms-cal-event--' . $variant;
 if ($extraClass !== '') {
@@ -79,11 +81,33 @@ $html .= $titleHtml;
 if ($showTime && ($start !== '' || $end !== '')) {
     $html .= '<span class="lms-cal-event__time">' . e(lms_cal_time_text($start, $end)) . '</span>';
 }
-if ($footer !== '') {
-    $html .= '<span class="lms-cal-event__footer">' . $footer . '</span>';
+
+if ($footerAction !== null) {
+    $actionTag = isset($footerAction['tag']) && $footerAction['tag'] === 'a' ? 'a' : 'button';
+    $actionLabel = isset($footerAction['label']) ? e((string) $footerAction['label']) : '';
+    $actionClass = isset($footerAction['class']) ? e((string) $footerAction['class']) : 'lms-cal-edit';
+    $actionAttrs = isset($footerAction['attrs']) && is_array($footerAction['attrs']) ? $footerAction['attrs'] : array();
+    if (!isset($actionAttrs['type']) && $actionTag === 'button') {
+        $actionAttrs['type'] = 'button';
+    }
+    $actionAttrHtml = '';
+    foreach ($actionAttrs as $k => $v) {
+        if ($v === true) {
+            $actionAttrHtml .= ' ' . htmlspecialchars((string) $k, ENT_QUOTES, 'UTF-8');
+        } elseif ($v !== false && $v !== null && $v !== '') {
+            $actionAttrHtml .= ' ' . htmlspecialchars((string) $k, ENT_QUOTES, 'UTF-8')
+                . '="' . htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8') . '"';
+        }
+    }
+    $html .= '<span class="lms-cal-event__footer"><' . $actionTag . ' class="' . $actionClass . '"' . $actionAttrHtml . '>' . $actionLabel . '</' . $actionTag . '></span>';
+} elseif ($footerText !== '') {
+    $html .= '<span class="lms-cal-event__footer">' . e($footerText) . '</span>';
+} elseif ($footerLegacy !== '') {
+    $html .= '<span class="lms-cal-event__footer">' . e($footerLegacy) . '</span>';
 }
-if ($flag !== '') {
-    $html .= '<span class="lms-cal-event__flag">' . $flag . '</span>';
+
+if ($flagText !== '') {
+    $html .= '<span class="lms-cal-event__flag">' . e($flagText) . '</span>';
 }
 $html .= '</div>';
 

@@ -82,8 +82,10 @@ if (!function_exists('lms_csrf_token')) {
         if ($rotate || empty($_SESSION['lms_csrf'])) {
             try {
                 $_SESSION['lms_csrf'] = bin2hex(random_bytes(32));
-            } catch (Exception $e) {
-                $_SESSION['lms_csrf'] = sha1(uniqid((string) mt_rand(), true) . microtime(true));
+            } catch (\Throwable $e) {
+                // ERR-01: Không hạ cấp xuống mt_rand/uniqid (yếu bảo mật) → fail-closed.
+                error_log('[LMS auth] CSPRNG failed for CSRF token: ' . $e->getMessage());
+                throw new \RuntimeException('Không thể sinh CSRF token an toàn.');
             }
         }
         return (string) $_SESSION['lms_csrf'];
@@ -112,6 +114,26 @@ if (!function_exists('lms_csrf_verify')) {
     }
 }
 
+if (!function_exists('lms_require_post_csrf')) {
+    /**
+     * Bắt buộc request ghi dữ liệu phải là POST + CSRF hợp lệ.
+     * Sai → flash lỗi, redirect về $redirectUrl rồi dừng (không ghi gì).
+     *
+     * @param string $redirectUrl
+     * @return void
+     */
+    function lms_require_post_csrf($redirectUrl)
+    {
+        $isPost = isset($_SERVER['REQUEST_METHOD']) && strtoupper((string) $_SERVER['REQUEST_METHOD']) === 'POST';
+        if ($isPost && lms_csrf_verify()) {
+            return;
+        }
+        lms_flash('error', 'Yêu cầu không hợp lệ hoặc phiên đã hết hạn. Vui lòng thử lại.');
+        header('Location: ' . $redirectUrl);
+        exit;
+    }
+}
+
 // ===================== Flash message =====================
 
 if (!function_exists('lms_flash')) {
@@ -137,8 +159,10 @@ if (!function_exists('lms_generate_remember_token')) {
     {
         try {
             $bytes = random_bytes(32);
-        } catch (Exception $e) {
-            $bytes = pack('H*', sha1(uniqid((string) mt_rand(), true) . microtime(true)));
+        } catch (\Throwable $e) {
+            // ERR-01: Không hạ cấp xuống mt_rand/uniqid (yếu bảo mật) → fail-closed.
+            error_log('[LMS auth] CSPRNG failed for remember token: ' . $e->getMessage());
+            throw new \RuntimeException('Không thể sinh remember-me token an toàn.');
         }
         $plain = bin2hex($bytes);
         return array(

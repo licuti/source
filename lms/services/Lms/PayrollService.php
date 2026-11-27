@@ -192,16 +192,26 @@ class PayrollService extends LmsService
                     continue;
                 }
 
+                // FIN-01: Snapshot của buổi học (db_lms_sessions) PHẢI lưu mức % cơ sở gốc ($baseFeePct).
+                // Không bao giờ ghi đè mức % phạt ($feePct) vào session snapshot vì sẽ làm hỏng dữ liệu gốc lịch sử.
                 if ($row['session_price_per_session'] === null || $row['session_teacher_percentage'] === null) {
-                    $this->db->update(
+                    $uOk = $this->db->update(
                         'db_lms_sessions',
                         array(
                             'price_per_session'  => $price,
-                            'teacher_percentage' => $feePct,
+                            'teacher_percentage' => $baseFeePct,
                         ),
                         'id = ?',
                         array((int) $row['id'])
                     );
+                    if (!$uOk) {
+                        throw new \RuntimeException('Không thể cập nhật snapshot học phí cho buổi học ID: ' . (int) $row['id']);
+                    }
+                }
+
+                $reason = 'Lương buổi ' . $row['session_date'];
+                if ($demoted && $demoteFee !== null && $feePct < $baseFeePct) {
+                    $reason .= ' (áp dụng hạ bậc ' . $feePct . '%)';
                 }
 
                 $ok = $this->db->insert('db_lms_transactions', array(
@@ -209,7 +219,7 @@ class PayrollService extends LmsService
                     'session_id'       => (int) $row['id'],
                     'amount'           => $amount,
                     'type'             => 'salary_session',
-                    'reason'           => 'Lương buổi ' . $row['session_date'],
+                    'reason'           => $reason,
                     'reference_id'     => null,
                     'transaction_date' => $row['session_date'],
                     'period_month'     => $month,
@@ -969,16 +979,20 @@ class PayrollService extends LmsService
 
             $amount = round($price * $feePct / 100.0, 2);
 
+            // FIN-01: snapshot session lưu mức CƠ SỞ; mức hạ phí (demotion) chỉ áp dụng khi tính amount.
             if ($row['session_price_per_session'] === null || $row['session_teacher_percentage'] === null) {
-                $this->db->update(
+                $uOk = $this->db->update(
                     'db_lms_sessions',
                     array(
                         'price_per_session'  => $price,
-                        'teacher_percentage' => $feePct,
+                        'teacher_percentage' => $baseFeePct,
                     ),
                     'id = ?',
                     array((int) $row['id'])
                 );
+                if (!$uOk) {
+                    throw new \RuntimeException('Không thể cập nhật snapshot học phí cho buổi học ID: ' . (int) $row['id']);
+                }
             }
 
             // Kiểm tra lại lần cuối phòng race condition trước khi insert
@@ -990,18 +1004,29 @@ class PayrollService extends LmsService
                 continue;
             }
 
-            $ok = $this->db->insert('db_lms_transactions', array(
-                'teacher_id'       => $teacherId,
-                'session_id'       => (int) $row['id'],
-                'amount'           => $amount,
-                'type'             => 'salary_session',
-                'reason'           => 'Lương buổi ' . $sessionDate,
-                'reference_id'     => null,
-                'transaction_date' => $sessionDate,
-                'period_month'     => $periodMonth,
-                'created_by'       => null,
-                'status'           => self::STATUS_DRAFT,
-            ));
+            // FIN-04: unique (teacher_id, session_id, type) là lớp bảo vệ cuối; duplicate = worker khác đã sync.
+            try {
+                $ok = $this->db->insert('db_lms_transactions', array(
+                    'teacher_id'       => $teacherId,
+                    'session_id'       => (int) $row['id'],
+                    'amount'           => $amount,
+                    'type'             => 'salary_session',
+                    'reason'           => 'Lương buổi ' . $sessionDate,
+                    'reference_id'     => null,
+                    'transaction_date' => $sessionDate,
+                    'period_month'     => $periodMonth,
+                    'created_by'       => null,
+                    'status'           => self::STATUS_DRAFT,
+                ));
+            } catch (\PDOException $e) {
+                $isDuplicate = (isset($e->errorInfo[1]) && (int) $e->errorInfo[1] === 1062)
+                    || strpos($e->getMessage(), '1062') !== false
+                    || strpos($e->getMessage(), 'Duplicate entry') !== false;
+                if (!$isDuplicate) {
+                    throw $e;
+                }
+                continue;
+            }
             if ($ok) {
                 $syncedCount++;
                 $syncedAmount += $amount;
@@ -1178,11 +1203,53 @@ class PayrollService extends LmsService
         }
 
         if (empty($groupCode)) {
-            $groupCode = 'GRP-' . date('Ym') . '-' . strtoupper(substr(uniqid(), -6));
+            try {
+                $groupCode = 'GRP-' . date('Ym') . '-' . strtoupper(bin2hex(random_bytes(3)));
+            } catch (\Throwable $e) {
+                error_log('[LMS payroll] secure random failed: ' . $e->getMessage());
+                throw new \RuntimeException('Không thể sinh mã nhóm thanh toán.');
+            }
+        } else {
+            // FIN-03 Idempotency: nếu groupCode đã tồn tại (client retry hoặc double-submit cùng request key)
+            $existingBatches = $this->db->safeFetch(
+                'select b.id, b.code, b.group_code, b.teacher_id, t.teacher_code, t.full_name, b.net_amount,'
+                . ' (select count(*) from db_lms_transactions tx where tx.payment_batch_id = b.id) as tx_count'
+                . ' from db_lms_payment_batches b'
+                . ' join db_lms_teachers t on t.user_id = b.teacher_id'
+                . ' where b.group_code = ?',
+                array((string) $groupCode)
+            );
+            if (!empty($existingBatches)) {
+                $totalNet = 0.0;
+                $bList = array();
+                $txTotal = 0;
+                foreach ($existingBatches as $eb) {
+                    $totalNet += (float) $eb['net_amount'];
+                    $txTotal  += (int) $eb['tx_count'];
+                    $bList[]   = array(
+                        'id'           => (int) $eb['id'],
+                        'code'         => (string) $eb['code'],
+                        'group_code'   => (string) $eb['group_code'],
+                        'teacher_id'   => (int) $eb['teacher_id'],
+                        'teacher_code' => (string) $eb['teacher_code'],
+                        'full_name'    => (string) $eb['full_name'],
+                        'net_amount'   => (float) $eb['net_amount'],
+                        'tx_count'     => (int) $eb['tx_count'],
+                    );
+                }
+                return array(
+                    'ok'                 => true,
+                    'group_code'         => $groupCode,
+                    'paid_teachers'      => count($existingBatches),
+                    'skipped_teachers'   => 0,
+                    'transactions_paid'  => $txTotal,
+                    'total_net_amount'   => round($totalNet, 2),
+                    'batches'            => $bList,
+                    'warnings'           => array(),
+                    'idempotent'         => true,
+                );
+            }
         }
-
-        // Sync các buổi đủ điều kiện phát sinh tính đến hết date_to (không giới hạn chặn dưới date_from)
-        $this->syncPayableSessionsForRange($cleanIds, null, $dateTo);
 
         $createdBy = (int) $actorId > 0 ? (int) $actorId : null;
         $note      = trim((string) $note);
@@ -1190,6 +1257,52 @@ class PayrollService extends LmsService
         $this->db->beginTransaction();
 
         try {
+            // FIN-03: Kiểm tra groupCode atomic bên trong transaction (chống race condition khi có 2 request đồng thời)
+            if (!empty($groupCode)) {
+                $lockedBatches = $this->db->safeFetch(
+                    'select b.id, b.code, b.group_code, b.teacher_id, t.teacher_code, t.full_name, b.net_amount,'
+                    . ' (select count(*) from db_lms_transactions tx where tx.payment_batch_id = b.id) as tx_count'
+                    . ' from db_lms_payment_batches b'
+                    . ' join db_lms_teachers t on t.user_id = b.teacher_id'
+                    . ' where b.group_code = ? for update',
+                    array((string) $groupCode)
+                );
+                if (!empty($lockedBatches)) {
+                    $this->db->rollBack();
+                    $totalNet = 0.0;
+                    $bList = array();
+                    $txTotal = 0;
+                    foreach ($lockedBatches as $eb) {
+                        $totalNet += (float) $eb['net_amount'];
+                        $txTotal  += (int) $eb['tx_count'];
+                        $bList[]   = array(
+                            'id'           => (int) $eb['id'],
+                            'code'         => (string) $eb['code'],
+                            'group_code'   => (string) $eb['group_code'],
+                            'teacher_id'   => (int) $eb['teacher_id'],
+                            'teacher_code' => (string) $eb['teacher_code'],
+                            'full_name'    => (string) $eb['full_name'],
+                            'net_amount'   => (float) $eb['net_amount'],
+                            'tx_count'     => (int) $eb['tx_count'],
+                        );
+                    }
+                    return array(
+                        'ok'                 => true,
+                        'group_code'         => $groupCode,
+                        'paid_teachers'      => count($lockedBatches),
+                        'skipped_teachers'   => 0,
+                        'transactions_paid'  => $txTotal,
+                        'total_net_amount'   => round($totalNet, 2),
+                        'batches'            => $bList,
+                        'warnings'           => array(),
+                        'idempotent'         => true,
+                    );
+                }
+            }
+
+            // FIN-03: sync nằm TRONG transaction thanh toán → batch fail thì salary transaction mới sinh cũng rollback.
+            // Sync các buổi đủ điều kiện phát sinh tính đến hết date_to (không giới hạn chặn dưới date_from)
+            $this->syncPayableSessionsForRange($cleanIds, null, $dateTo);
             $paidTeachers     = 0;
             $skippedTeachers  = 0;
             $transactionsPaid = 0;
@@ -1279,7 +1392,12 @@ class PayrollService extends LmsService
                 $net       = round($net, 2);
 
                 $batchDateFrom = !empty($unpaidRows) ? $unpaidRows[0]['transaction_date'] : $dateFrom;
-                $tempCode      = 'PAY-' . date('Ym') . '-' . uniqid();
+                try {
+                    $tempCode = 'PAY-' . date('Ym') . '-' . strtoupper(bin2hex(random_bytes(4)));
+                } catch (\Throwable $e) {
+                    error_log('[LMS payroll] secure random failed: ' . $e->getMessage());
+                    throw new \RuntimeException('Không thể sinh mã thanh toán tạm thời.');
+                }
                 $now           = date('Y-m-d H:i:s');
 
                 $okBatch = $this->db->insert('db_lms_payment_batches', array(
@@ -1302,12 +1420,15 @@ class PayrollService extends LmsService
 
                 $batchId   = (int) $this->db->insertId;
                 $batchCode = 'PAY-' . date('Ym') . '-' . str_pad((string) $batchId, 4, '0', STR_PAD_LEFT);
-                $this->db->update(
+                $uCode = $this->db->update(
                     'db_lms_payment_batches',
                     array('code' => $batchCode),
                     'id = ?',
                     array($batchId)
                 );
+                if ($uCode === false) {
+                    throw new \RuntimeException('Không thể cập nhật mã phiên thanh toán chuẩn.');
+                }
 
                 $paymentNote  = $note !== '' ? $note : ('Thanh toán phiên ' . $batchCode);
                 $placeholders = implode(', ', array_fill(0, count($txIds), '?'));
@@ -1368,6 +1489,23 @@ class PayrollService extends LmsService
 
             $this->db->commit();
 
+            try {
+                foreach ($batches as $b) {
+                    $tid = (int) $b['teacher_id'];
+                    $bCode = (string) $b['code'];
+                    $bNet = number_format((float) $b['net_amount']);
+                    $this->notif->notify(
+                        $tid,
+                        'payment_received',
+                        'Thanh toán thù lao giảng dạy',
+                        'Trung tâm đã thanh toán thù lao đợt ' . $bCode . ' với số tiền ' . $bNet . ' đ vào tài khoản của bạn.',
+                        function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-phi-dv') : 'lms/teacher/lms-phi-dv'
+                    );
+                }
+            } catch (\Throwable $e) {
+                error_log('[LMS notif payBatch] ' . $e->getMessage());
+            }
+
             return array(
                 'ok'                => true,
                 'group_code'        => $groupCode,
@@ -1378,9 +1516,12 @@ class PayrollService extends LmsService
                 'batches'           => $batches,
                 'warnings'          => $warnings,
             );
-        } catch (\Exception $e) {
-            $this->db->rollBack();
-            $this->addError('system', $e->getMessage());
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log(sprintf('[LMS][PayrollService] payTeachersByDateRange failed: %s', $e->getMessage()));
+            $this->addError('system', 'Không thể thanh toán bảng lương giáo viên do lỗi hệ thống.');
             return array('ok' => false);
         }
     }
@@ -1555,7 +1696,7 @@ class PayrollService extends LmsService
             }
 
             $now = date('Y-m-d H:i:s');
-            $this->db->update(
+            $uBatch = $this->db->update(
                 'db_lms_payment_batches',
                 array(
                     'status'      => 'void',
@@ -1566,13 +1707,19 @@ class PayrollService extends LmsService
                 'id = ?',
                 array($batchId)
             );
+            if ($uBatch === false) {
+                throw new \RuntimeException('Không thể cập nhật trạng thái huỷ của batch.');
+            }
 
-            $this->db->safeExec(
+            $uTx = $this->db->safeExec(
                 'update db_lms_transactions'
                 . ' set status = ?, paid_at = null, payment_batch_id = null, paid_by = null, payment_note = null'
                 . ' where payment_batch_id = ?',
                 array(self::STATUS_DRAFT, $batchId)
             );
+            if ($uTx === false) {
+                throw new \RuntimeException('Không thể hoàn tác trạng thái các giao dịch trong batch.');
+            }
 
             $this->audit('void_service_fee_batch', 'payment_batches', $batchId, array(
                 'status' => 'paid',
@@ -1595,11 +1742,28 @@ class PayrollService extends LmsService
                 'reverted_transactions' => count($txRows),
                 'reverted_amount'       => round($revertedAmount, 2),
             );
-        } catch (\Exception $e) {
-            $this->db->rollBack();
-            $this->addError('system', $e->getMessage());
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log(sprintf('[LMS][PayrollService] unpayBatch failed batch_id=%d: %s', (int) $batchId, $e->getMessage()));
+            $this->addError('system', 'Không thể hoàn tác đợt chi trả do lỗi hệ thống.');
             return array('ok' => false);
         }
+    }
+
+    /**
+     * DATA-07 Alias: voidBatchRange tương đương unpayByDateRange theo chuẩn tài liệu API.
+     */
+    public function voidBatchRange(
+        array $teacherIds,
+        $dateFrom,
+        $dateTo,
+        $reason = '',
+        $actorId = 0,
+        $confirmPartialBatch = false
+    ) {
+        return $this->unpayByDateRange($teacherIds, $dateFrom, $dateTo, $reason, $actorId, $confirmPartialBatch);
     }
 
     /**
@@ -1693,22 +1857,25 @@ class PayrollService extends LmsService
         $revertedAmount       = 0.0;
         $affectedTeachers     = array();
 
-        foreach ($allBatches as $b) {
-            $res = $this->voidBatch((int) $b['id'], $reason, $actorId);
-            if (empty($res['ok'])) {
-                return array('ok' => false);
-            }
-            if (empty($res['skipped'])) {
-                $voidedBatches[]       = $res['batch_code'];
-                $revertedTransactions += (int) $res['reverted_transactions'];
-                $revertedAmount       += (float) $res['reverted_amount'];
-                $affectedTeachers[(int) $b['teacher_id']] = true;
-            }
-        }
-
-        // Hoàn tác thêm các giao dịch paid lẻ chưa gắn payment_batch_id (dữ liệu lịch sử duyệt theo tháng cũ)
+        // DATA-07: void toàn bộ batch trong range + giao dịch paid lẻ chạy trong MỘT transaction (atomic).
+        // voidBatch() lồng bên trong; bất kỳ batch nào lỗi → rollback tất cả, không để trạng thái dở dang.
         $this->db->beginTransaction();
         try {
+            foreach ($allBatches as $b) {
+                $res = $this->voidBatch((int) $b['id'], $reason, $actorId);
+                if (empty($res['ok'])) {
+                    $this->db->rollBack();
+                    return array('ok' => false);
+                }
+                if (empty($res['skipped'])) {
+                    $voidedBatches[]       = $res['batch_code'];
+                    $revertedTransactions += (int) $res['reverted_transactions'];
+                    $revertedAmount       += (float) $res['reverted_amount'];
+                    $affectedTeachers[(int) $b['teacher_id']] = true;
+                }
+            }
+
+            // Hoàn tác thêm các giao dịch paid lẻ chưa gắn payment_batch_id (dữ liệu lịch sử duyệt theo tháng cũ)
             $placeholders = implode(', ', array_fill(0, count($cleanIds), '?'));
             $legacyRows = $this->db->safeFetch(
                 'select id, teacher_id, amount from db_lms_transactions'
@@ -1728,12 +1895,15 @@ class PayrollService extends LmsService
                 }
 
                 $lPlaceholders = implode(', ', array_fill(0, count($legacyIds), '?'));
-                $this->db->safeExec(
+                $okLegacy = $this->db->safeExec(
                     'update db_lms_transactions'
                     . ' set status = ?, paid_at = null, paid_by = null, payment_note = null'
                     . ' where id in (' . $lPlaceholders . ')',
                     array_merge(array(self::STATUS_DRAFT), $legacyIds)
                 );
+                if ($okLegacy === false) {
+                    throw new \RuntimeException('Không thể hoàn tác các giao dịch lẻ.');
+                }
 
                 $this->audit('unpay_legacy_transactions', 'transactions', null, null, array(
                     'teacher_ids' => $cleanIds,
@@ -1744,9 +1914,12 @@ class PayrollService extends LmsService
             }
 
             $this->db->commit();
-        } catch (\Exception $e) {
-            $this->db->rollBack();
-            $this->addError('system', $e->getMessage());
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log(sprintf('[LMS][PayrollService] unpayByDateRange failed: %s', $e->getMessage()));
+            $this->addError('system', 'Không thể hoàn tác chi trả theo khoảng ngày do lỗi hệ thống.');
             return array('ok' => false);
         }
 
@@ -1904,9 +2077,12 @@ class PayrollService extends LmsService
                 'amount'        => $signedAmount,
                 'ids'           => $ids,
             );
-        } catch (\Exception $e) {
-            $this->db->rollBack();
-            $this->addError('system', $e->getMessage());
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log(sprintf('[LMS][PayrollService] payTeachersByDateRange failed: %s', $e->getMessage()));
+            $this->addError('system', 'Không thể thanh toán bảng lương giáo viên do lỗi hệ thống.');
             return array('ok' => false);
         }
     }

@@ -22,8 +22,8 @@ class AdminReportService extends LmsService
                 return false;
             }
             $attached = array_merge($attached, $res['paths']);
-            if (count($attached) > 4) {
-                $this->addError('hw_files', 'Tổng file đính kèm không quá 4.');
+            if (count($attached) > 50) {
+                $this->addError('hw_files', 'Tổng file đính kèm không quá 50.');
                 return false;
             }
         }
@@ -156,7 +156,7 @@ class AdminReportService extends LmsService
     public function adminGradeHomework($sessionStudentId, array $input, $files = null, $reason = '')
     {
         $row = $this->db->safeFetchOne(
-            'select ss.*, ses.id as session_id, ses.session_date, c.teacher_id'
+            'select ss.*, ses.id as session_id, ses.session_date, c.teacher_id, c.class_code'
             . ' from db_lms_session_students ss join db_lms_sessions ses on ses.id = ss.session_id'
             . ' join db_lms_classes c on c.id = ses.class_id where ss.id = ? limit 1',
             array((int) $sessionStudentId)
@@ -182,8 +182,8 @@ class AdminReportService extends LmsService
                 return false;
             }
             $attached = array_merge($attached, $res['paths']);
-            if (count($attached) > 4) {
-                $this->addError('teacher_feedback_files', 'Tổng số file đính kèm không quá 4.');
+            if (count($attached) > 50) {
+                $this->addError('teacher_feedback_files', 'Tổng số file đính kèm không quá 50.');
                 return false;
             }
         }
@@ -209,6 +209,41 @@ class AdminReportService extends LmsService
         }
         $after = $this->db->safeFetchOne('select * from db_lms_session_students where id = ? limit 1', array((int) $sessionStudentId));
         $this->audit('admin_grade_homework', 'session_students', $sessionStudentId, $before, array_merge($after, array('reason' => (string) $reason)), 'admin');
+
+        // Gửi thông báo chuông cho Học sinh và Giáo viên
+        $st = $this->db->safeFetchOne('select full_name from db_lms_students where user_id = ? limit 1', array((int) $row['student_id']));
+        $studentName = !empty($st['full_name']) ? (string) $st['full_name'] : 'Học viên';
+        $classCode = !empty($row['class_code']) ? (string) $row['class_code'] : '';
+        $sessDate = date('d/m', strtotime((string) $row['session_date']));
+
+        // 1. Thông báo cho Học sinh
+        try {
+            $studentId = (int) $row['student_id'];
+            if ($studentId > 0) {
+                $sTitle = 'Kết quả nhận xét BTVN: ' . $classCode . ' - Buổi ' . $sessDate;
+                $sMsg = 'Bài tập về nhà của bạn đã có nhận xét' . ($grade !== null ? ' (Điểm: ' . $grade . '/20).' : '.');
+                $sLink = function_exists('lms_url_to')
+                    ? lms_url_to('student', 'lms-lich-hoc', 'buoi', array('id' => (int) $row['session_id']))
+                    : '/lms/student/lms-lich-hoc/buoi?id=' . (int) $row['session_id'];
+
+                (new NotificationService($this->db))->notify($studentId, 'homework_graded', $sTitle, $sMsg, $sLink);
+            }
+
+            // 2. Thông báo cho Giáo viên đứng lớp
+            $teacherId = (int) $row['teacher_id'];
+            if ($teacherId > 0) {
+                $tTitle = 'Admin đã duyệt nhận xét BTVN: ' . $classCode;
+                $tMsg = 'Admin đã duyệt nhận xét BTVN cho học viên ' . $studentName . ' (Buổi ' . $sessDate . ').';
+                $tLink = function_exists('lms_url_to')
+                    ? lms_url_to('teacher', 'lms-lich-day', 'buoi', array('id' => (int) $row['session_id']))
+                    : '/lms/teacher/lms-lich-day/buoi?id=' . (int) $row['session_id'];
+
+                (new NotificationService($this->db))->notify($teacherId, 'homework_approved', $tTitle, $tMsg, $tLink);
+            }
+        } catch (\Throwable $e) {
+            error_log('[LMS notif reviewHomework] session=' . (int) $row['session_id'] . ': ' . $e->getMessage());
+        }
+
         return true;
     }
 
@@ -217,12 +252,15 @@ class AdminReportService extends LmsService
         $page = max(1, (int) $page);
         $perPage = max(1, min(100, (int) $perPage));
         $offset = ($page - 1) * $perPage;
-        // Buổi đã kết thúc mới phải báo cáo BTVN/nhận xét (đồng bộ TickService::closePastSessions).
+        // Buổi đã kết thúc, hoặc buổi đã có BTVN / Lesson summary được cập nhật, mới hiển thị trong báo cáo BTVN.
         $where = array(
-            '(s.status = ? or (s.status = ? and (s.session_date < CURDATE()'
+            '(s.status != ? and (s.status = ?'
+            . ' or (s.hw_content is not null and trim(s.hw_content) != "")'
+            . ' or (s.lesson_summary is not null and trim(s.lesson_summary) != "")'
+            . ' or (s.session_date < CURDATE()'
             . ' or (s.session_date = CURDATE() and s.end_time is not null and s.end_time < CURTIME()))))'
         );
-        $params = array('finished', 'upcoming');
+        $params = array('cancelled', 'finished');
         $from = isset($filters['date_from']) ? trim((string) $filters['date_from']) : '';
         $to = isset($filters['date_to']) ? trim((string) $filters['date_to']) : '';
         if ($this->validDate($from)) { $where[] = 's.session_date >= ?'; $params[] = $from; }

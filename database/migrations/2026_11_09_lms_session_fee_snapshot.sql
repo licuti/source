@@ -46,7 +46,6 @@ UPDATE `db_lms_sessions` s
 JOIN `db_lms_classes` c ON c.id = s.class_id
 LEFT JOIN `db_lms_course_cycles` cc ON cc.id = s.cycle_id
 LEFT JOIN `db_lms_teachers` t ON t.user_id = s.teacher_id
-LEFT JOIN `db_lms_transactions` tr ON tr.session_id = s.id AND tr.type = 'salary_session'
 SET
     s.price_per_session = COALESCE(
         s.price_per_session,
@@ -55,11 +54,6 @@ SET
     ),
     s.teacher_percentage = COALESCE(
         s.teacher_percentage,
-        CASE
-            WHEN tr.id IS NOT NULL AND COALESCE(cc.price_per_session, c.price_per_session, 0) > 0
-            THEN ROUND((tr.amount / COALESCE(cc.price_per_session, c.price_per_session)) * 100, 2)
-            ELSE NULL
-        END,
         cc.teacher_percentage,
         c.teacher_percentage,
         t.service_fee_percentage

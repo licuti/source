@@ -40,9 +40,14 @@ abstract class LmsTestCase extends TestCase
 
     protected function tearDown(): void
     {
-        // PHPUnit giữ mọi TestCase trong bộ nhớ tới hết run → mỗi test giữ 1
-        // connection PDO. Trả về pool khi test xong (MySQL mặc định 151 conn).
+        // Đảm bảo không còn transaction nào treo trước khi ngắt kết nối
         if ($this->db !== null) {
+            try {
+                while ($this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+            } catch (\Throwable $ignored) {
+            }
             $this->db->disconnect();
             $this->db = null;
         }
@@ -54,9 +59,13 @@ abstract class LmsTestCase extends TestCase
      */
     protected function truncateLmsTables()
     {
+        if ($this->db === null) {
+            return;
+        }
         $this->db->safeExec('SET FOREIGN_KEY_CHECKS = 0');
         $tables = $this->db->safeFetch("SHOW TABLES");
-        $col = 'Tables_in_' . getenv('LMS_TEST_DB');
+        $dbName = getenv('LMS_TEST_DB') ?: 'phuongnamv_db_lms_test';
+        $col = 'Tables_in_' . $dbName;
         foreach ($tables as $row) {
             $name = isset($row[$col]) ? $row[$col] : reset($row);
             if (strpos((string) $name, 'db_lms_') === 0) {

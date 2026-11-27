@@ -76,6 +76,8 @@ if (!class_exists('LmsDb', false)) {
 
         public function disconnect()
         {
+            $this->txDepth = 0;
+            $this->txRollbackOnly = false;
             $this->db = null;
         }
 
@@ -186,25 +188,91 @@ if (!class_exists('LmsDb', false)) {
             return isset($row['c']) ? (int) $row['c'] : 0;
         }
 
+        /**
+         * Transaction lồng nhau (nested) theo bộ đếm độ sâu.
+         *
+         * - Cấp ngoài cùng ($txDepth 0 → 1) mới thực sự BEGIN / COMMIT / ROLLBACK.
+         * - commit() ở cấp trong chỉ giảm bộ đếm, KHÔNG đóng transaction ngoài.
+         * - rollBack() ở cấp trong đánh dấu "rollback-only": transaction ngoài không thể commit
+         *   nữa (commit ngoài sẽ rollback thật rồi ném RuntimeException) → không bao giờ
+         *   có trạng thái commit một phần sau khi một bước con đã thất bại.
+         * - Gọi commit()/rollBack() khi chưa begin (depth 0) giữ hành vi cũ (chỉ tác động nếu PDO đang trong transaction).
+         */
+        private $txDepth = 0;
+
+        private $txRollbackOnly = false;
+
         public function beginTransaction()
         {
-            if ($this->db && !$this->db->inTransaction()) {
-                $this->db->beginTransaction();
+            if (!$this->db) {
+                return;
             }
+            // Đồng bộ lại nếu PDO đã thoát transaction ngoài ý muốn (implicit commit, mất kết nối...).
+            if ($this->txDepth > 0 && !$this->db->inTransaction()) {
+                $this->txDepth = 0;
+                $this->txRollbackOnly = false;
+            }
+            if ($this->txDepth === 0) {
+                if (!$this->db->inTransaction()) {
+                    $this->db->beginTransaction();
+                }
+                $this->txRollbackOnly = false;
+            }
+            $this->txDepth++;
         }
 
         public function commit()
         {
-            if ($this->db && $this->db->inTransaction()) {
+            if (!$this->db) {
+                return;
+            }
+            if ($this->txDepth > 1) {
+                $this->txDepth--;
+                return;
+            }
+            if ($this->txDepth === 1) {
+                $this->txDepth = 0;
+                $poisoned = $this->txRollbackOnly;
+                $this->txRollbackOnly = false;
+                if ($poisoned) {
+                    if ($this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                    throw new \RuntimeException('Transaction đã bị rollback do một bước con thất bại.');
+                }
+            }
+            if ($this->db->inTransaction()) {
                 $this->db->commit();
             }
         }
 
         public function rollBack()
         {
-            if ($this->db && $this->db->inTransaction()) {
+            if (!$this->db) {
+                return;
+            }
+            if ($this->txDepth > 1) {
+                $this->txRollbackOnly = true;
+                $this->txDepth--;
+                return;
+            }
+            $this->txDepth = 0;
+            $this->txRollbackOnly = false;
+            if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
+        }
+
+        /** Độ sâu transaction hiện tại (0 = không trong transaction do LmsDb quản lý). */
+        public function transactionDepth()
+        {
+            return $this->txDepth;
+        }
+
+        /** Kiểm tra xem kết nối hiện tại có đang trong transaction hay không. */
+        public function inTransaction()
+        {
+            return $this->txDepth > 0 || ($this->db && $this->db->inTransaction());
         }
     }
 }

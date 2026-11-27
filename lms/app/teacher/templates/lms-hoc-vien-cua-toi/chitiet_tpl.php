@@ -9,90 +9,20 @@ $defaultSlotLabel = !empty($schedules)
     ? ((string) $schedules[0]['start_time'] . ' - ' . (string) $schedules[0]['end_time'])
     : '19:00 - 20:30';
 
-// Bản ghi test/minitest mới nhất theo từng chuyên đề + toàn bộ test của chuyên đề.
-$testsByTopic = array();
-$topicTests = array();
-foreach ($detail['tests'] as $test) {
-    $topicId = (int) $test['topic_id'];
-    $testType = (string) $test['test_type'];
-    if ($testType !== 'test' && $testType !== 'minitest') {
-        continue;
-    }
-    $topicTests[$topicId][] = $test;
-    if (!isset($testsByTopic[$topicId][$testType])
-        || strcmp((string) $test['deadline'], (string) $testsByTopic[$topicId][$testType]['deadline']) >= 0) {
-        $testsByTopic[$topicId][$testType] = $test;
-    }
-}
+// ViewModel đã được chuẩn bị sẵn từ CourseCycleService::teacherCourseDetail (BASE-ARCH-01)
+$testsByTopic = isset($detail['tests_by_topic']) ? $detail['tests_by_topic'] : array();
+$topicTests   = isset($detail['topic_tests']) ? $detail['topic_tests'] : array();
+$topicGroups  = isset($detail['topic_groups']) ? $detail['topic_groups'] : array();
+$topicNameMap = isset($detail['topic_name_map']) ? $detail['topic_name_map'] : array();
 
-// Nhóm chuyên đề theo Danh mục.
-$topicGroups = array();
-foreach ($detail['topics'] as $topic) {
-    $groupName = isset($topic['subject_name']) && trim((string) $topic['subject_name']) !== ''
-        ? (string) $topic['subject_name']
-        : 'Khác';
-    $topicGroups[$groupName][] = $topic;
-}
-
-// Map topic_id => tên chuyên đề để hiển thị trong card buổi học.
-$topicNameMap = array();
-foreach ($detail['topics'] as $topicRow) {
-    $topicNameMap[(int) $topicRow['topic_id']] = (string) $topicRow['name'];
-}
-
-// Buổi học hiển thị: tuần hiện tại; nếu trống thì 2 buổi gần nhất.
+// Buổi học hiển thị đã được ViewModel builder chuẩn bị sẵn (tuần hiện tại + fallback các buổi gần nhất)
 $today = date('Y-m-d');
-$weekMonday = date('Y-m-d', strtotime('monday this week'));
-$weekSunday = date('Y-m-d', strtotime($weekMonday . ' +6 days'));
-$allSessions = isset($detail['sessions']) && is_array($detail['sessions']) ? $detail['sessions'] : array();
-$visibleSessions = array();
-foreach ($allSessions as $session) {
-    $date = (string) $session['session_date'];
-    if ((string) $session['status'] === 'cancelled') {
-        continue;
-    }
-    if (strcmp($date, $weekMonday) >= 0 && strcmp($date, $weekSunday) <= 0) {
-        $visibleSessions[] = $session;
-    }
-}
-if (count($visibleSessions) < 3) {
-    $seen = array();
-    foreach ($visibleSessions as $session) {
-        $seen[(int) $session['id']] = true;
-    }
-    foreach ($allSessions as $session) {
-        if ((string) $session['status'] === 'cancelled') {
-            continue;
-        }
-        if (strcmp((string) $session['session_date'], $today) < 0) {
-            continue;
-        }
-        if (isset($seen[(int) $session['id']])) {
-            continue;
-        }
-        $visibleSessions[] = $session;
-        $seen[(int) $session['id']] = true;
-        if (count($visibleSessions) >= 3) {
-            break;
-        }
-    }
-}
-if ($visibleSessions === array() && $allSessions !== array()) {
-    $nonCancelled = array();
-    foreach ($allSessions as $session) {
-        if ((string) $session['status'] !== 'cancelled') {
-            $nonCancelled[] = $session;
-        }
-    }
-    $visibleSessions = $nonCancelled !== array() ? array_slice($nonCancelled, -2) : array_slice($allSessions, -2);
-}
-usort($visibleSessions, function ($a, $b) {
-    $cmp = strcmp((string) $a['session_date'], (string) $b['session_date']);
-    if ($cmp !== 0) {
-        return $cmp;
-    }
-    return strcmp((string) $a['start_time'], (string) $b['start_time']);
-});
+$allSessions = isset($detail['sessions']) && is_array($detail['sessions'])
+    ? $detail['sessions']
+    : array();
+$visibleSessions = isset($detail['visible_sessions']) && is_array($detail['visible_sessions'])
+    ? $detail['visible_sessions']
+    : array();
 ?>
 <!-- ===================== Accordion: Lộ trình ===================== -->
 <div class="lms-section-accordion mb-4">
@@ -336,6 +266,13 @@ usort($visibleSessions, function ($a, $b) {
                     $registeredCount++;
                 }
             }
+            $visibleDateCounts = array();
+            foreach ($visibleSessions as $item) {
+                $dKey = (string) (isset($item['session_date']) ? $item['session_date'] : '');
+                if ($dKey !== '') {
+                    $visibleDateCounts[$dKey] = isset($visibleDateCounts[$dKey]) ? $visibleDateCounts[$dKey] + 1 : 1;
+                }
+            }
             ?>
             <div class="lms-panel">
                 <div class="lms-panel-head is-static">
@@ -398,17 +335,34 @@ usort($visibleSessions, function ($a, $b) {
                                 $stateClass = 'text-muted';
                                 $linkLabel = 'Nhập lesson summary';
                             }
-                            $sessionUrl = lms_url('lms-lich-day', 'buoi', array('id' => (int) $session['id']));
+                            $sessionUrl = lms_url('lms-lich-day', 'buoi', array(
+                                'id'   => (int) $session['id'],
+                                'from' => 'hoc-vien',
+                            ));
+
+                            // Nếu cùng ngày có từ 2 buổi trở lên thì hiển thị thêm khung giờ
+                            $hasMultiple = isset($visibleDateCounts[$sessionDate]) && $visibleDateCounts[$sessionDate] > 1;
+                            $timeSuffix = '';
+                            if ($hasMultiple && !empty($session['start_time']) && !empty($session['end_time'])) {
+                                $timeSuffix = ' (' . substr((string) $session['start_time'], 0, 5) . ' – ' . substr((string) $session['end_time'], 0, 5) . ')';
+                            }
                             ?>
                             <div class="col-md-6">
                                 <div class="lms-session-card-v2">
-                                    <div class="lms-session-card-header d-flex align-items-center justify-content-between">
+                                    <div class="lms-session-card-header d-flex align-items-center justify-content-between"
+                                         role="button"
+                                         data-bs-toggle="collapse"
+                                         data-bs-target="#teacher-session-collapse-<?= (int) $session['id'] ?>"
+                                         aria-expanded="true"
+                                         aria-controls="teacher-session-collapse-<?= (int) $session['id'] ?>">
                                         <div class="fw-bold">
-                                            <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e($dayLabel) ?> <?= e(date('d/m', $ts)) ?>
+                                            <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e($dayLabel) ?> <?= e(date('d/m', $ts)) ?><?= e($timeSuffix) ?>
                                         </div>
+                                        <i class="fa-solid fa-chevron-up text-muted lms-toggle-arrow"></i>
                                     </div>
 
-                                    <div class="lms-session-card-body mt-2">
+                                    <div id="teacher-session-collapse-<?= (int) $session['id'] ?>" class="collapse show">
+                                        <div class="lms-session-card-body mt-2">
                                         <?php if ($isFuture && !$hasSummary && !$hasHw): ?>
                                             <div class="lms-session-future-notice text-danger fst-italic py-4 text-center">
                                                 Chưa diễn ra
@@ -478,7 +432,7 @@ usort($visibleSessions, function ($a, $b) {
                                                         'href' => $sessionUrl,
                                                         'label' => $linkLabel,
                                                         'variant' => 'primary',
-                                                        'size' => 'sm',
+                                                        'size' => '',
                                                         'class' => 'w-100',
                                                     )); ?>
                                                 <?php endif; ?>
@@ -487,6 +441,7 @@ usort($visibleSessions, function ($a, $b) {
                                                 </div>
                                             </div>
                                         <?php endif; ?>
+                                    </div>
                                     </div>
                                 </div>
                             </div>

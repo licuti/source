@@ -28,8 +28,8 @@ $feedbackFiles = (!empty($session['teacher_feedback_files']) && is_array($sessio
     ? $session['teacher_feedback_files']
     : array();
 
-$hwFull = count($existingHwFiles) >= 5;
-$hwLocked = $isFuture || $hwFull || $isGraded;
+$maxHwFiles = \Lms\StudentCourseService::MAX_FILES;
+$hwLocked = $isFuture || $isGraded;
 $classUrl = lms_url('lms-khoa-hoc', 'lop', array('class_id' => (int) $session['class_id']));
 ?>
 
@@ -56,14 +56,20 @@ $classUrl = lms_url('lms-khoa-hoc', 'lop', array('class_id' => (int) $session['c
 
         <div id="collapseStudentLessonSummary" class="collapse show mt-3">
             <div class="lms-session-card-v2">
-                <div class="lms-session-card-header d-flex align-items-center justify-content-between">
+                <div class="lms-session-card-header d-flex align-items-center justify-content-between"
+                     role="button"
+                     data-bs-toggle="collapse"
+                     data-bs-target="#student-buoi-card-collapse"
+                     aria-expanded="true"
+                     aria-controls="student-buoi-card-collapse">
                     <div class="fw-bold">
                         <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e(lmlh_session_title($session)) ?>
                     </div>
-                    <i class="fa-solid fa-chevron-up text-muted"></i>
+                    <i class="fa-solid fa-chevron-up text-muted lms-toggle-arrow"></i>
                 </div>
 
-                <div class="lms-session-card-body mt-2">
+                <div id="student-buoi-card-collapse" class="collapse show">
+                    <div class="lms-session-card-body mt-2">
                     <?php if ($isFuture && !$hasSummary && !$hasHw): ?>
                         <div class="lms-session-future-notice text-danger fst-italic py-4 text-center">
                             Chưa diễn ra
@@ -133,6 +139,7 @@ $classUrl = lms_url('lms-khoa-hoc', 'lop', array('class_id' => (int) $session['c
                         </div>
                     <?php endif; ?>
                 </div>
+                </div>
             </div>
         </div>
     </div>
@@ -165,9 +172,6 @@ $classUrl = lms_url('lms-khoa-hoc', 'lop', array('class_id' => (int) $session['c
                             'files' => $existingHwFiles,
                             'empty' => 'Chưa có tệp bài nộp.',
                         )); ?>
-                        <?php if ($hwFull && !$isGraded): ?>
-                            <div class="text-muted small mt-2">Đã đủ 5 tệp. Vui lòng liên hệ giáo viên nếu cần nộp lại.</div>
-                        <?php endif; ?>
                     <?php endif; ?>
                 <?php else: ?>
                     <form method="post" action="<?= e(lms_url('lms-khoa-hoc', 'nop-btvn')) ?>"
@@ -180,9 +184,13 @@ $classUrl = lms_url('lms-khoa-hoc', 'lop', array('class_id' => (int) $session['c
                             'name' => 'hw_files[]',
                             'id' => 'hw_files_' . (int) $session['id'],
                             'existing' => $existingHwFiles,
-                            'max_files' => 5 - count($existingHwFiles),
-                            'required' => true,
-                            'replace_hint' => !empty($existingHwFiles) ? 'Nộp bổ sung, tổng tối đa 5 tệp.' : '',
+                            'max_files' => max(0, $maxHwFiles - count($existingHwFiles)),
+                            'max_total' => $maxHwFiles,
+                            'max_size_mb' => 50,
+                            'allow_remove_existing' => true,
+                            'remove_name' => 'remove_hw_files[]',
+                            'required' => empty($existingHwFiles),
+                            'replace_hint' => !empty($existingHwFiles) ? 'Nhấn dấu × để bỏ tệp hoặc chọn thêm (tối đa ' . $maxHwFiles . ' tệp).' : '',
                             'browse_text' => 'chọn tệp bài làm',
                         )); ?>
 
@@ -197,7 +205,7 @@ $classUrl = lms_url('lms-khoa-hoc', 'lop', array('class_id' => (int) $session['c
                             <div class="lms-test-action">
                                 <?php lms_component('button', array(
                                     'type' => 'submit',
-                                    'label' => 'Nộp bài',
+                                    'label' => !empty($existingHwFiles) ? 'Cập nhật bài nộp' : 'Nộp bài',
                                     'variant' => 'primary',
                                     'size' => 'md',
                                     'class' => 'px-4',

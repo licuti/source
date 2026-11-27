@@ -159,19 +159,34 @@ function lms_tk_list(\Lms\UserService $userSvc)
         $total      = (int) $res['total'];
         $totalPages = $perPage > 0 ? (int) ceil($total / $perPage) : 1;
 
-        // Bổ sung lịch học chi tiết cho từng học sinh
-        foreach ($items as &$st) {
-            $stId = (int) $st['id'];
+        // Bổ sung lịch học chi tiết cho từng học sinh (preload 1 query thay vì N+1)
+        $studentIds = array_values(array_filter(array_map('intval', array_column($items, 'id'))));
+        $schedulesByStudent = array();
+        if (!empty($studentIds)) {
+            $ph = implode(',', array_fill(0, count($studentIds), '?'));
             $schedRows = $d->safeFetch(
-                'SELECT DISTINCT s.session_date, s.start_time, s.end_time, c.class_code, c.name as class_name '
+                'SELECT DISTINCT cs.student_id, s.session_date, s.start_time, s.end_time, c.class_code, c.name as class_name '
                 . ' FROM db_lms_class_students cs '
                 . ' JOIN db_lms_classes c ON c.id = cs.class_id AND c.deleted_at IS NULL '
                 . ' JOIN db_lms_sessions s ON s.class_id = c.id '
-                . ' WHERE cs.student_id = ? AND cs.status = "active" '
-                . ' ORDER BY s.session_date ASC, s.start_time ASC LIMIT 3',
-                array($stId)
+                . ' WHERE cs.student_id IN (' . $ph . ') AND cs.status = "active" '
+                . ' ORDER BY cs.student_id ASC, s.session_date ASC, s.start_time ASC',
+                $studentIds
             );
-            $st['schedules_list'] = $schedRows;
+            foreach ($schedRows as $sr) {
+                $sid = (int) $sr['student_id'];
+                if (!isset($schedulesByStudent[$sid])) {
+                    $schedulesByStudent[$sid] = array();
+                }
+                if (count($schedulesByStudent[$sid]) < 3) {
+                    unset($sr['student_id']);
+                    $schedulesByStudent[$sid][] = $sr;
+                }
+            }
+        }
+        foreach ($items as &$st) {
+            $stId = (int) $st['id'];
+            $st['schedules_list'] = isset($schedulesByStudent[$stId]) ? $schedulesByStudent[$stId] : array();
         }
         unset($st);
     }
@@ -334,7 +349,8 @@ function lms_hoc_vien_slots_from_post($post)
 function lms_tk_hoc_vien_toggle_status(\Lms\UserService $userSvc, $action)
 {
     global $alias;
-    $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+    lms_require_post_csrf(lms_url($alias, 'man', array('tab' => 'hoc-vien')));
+    $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
     if ($id <= 0) {
         lms_flash('error', 'Thiếu ID học viên.');
         header('Location: ' . lms_url($alias, 'man', array('tab' => 'hoc-vien')));
@@ -353,7 +369,8 @@ function lms_tk_hoc_vien_toggle_status(\Lms\UserService $userSvc, $action)
 function lms_tk_hoc_vien_delete(\Lms\UserService $userSvc)
 {
     global $alias;
-    $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+    lms_require_post_csrf(lms_url($alias, 'man', array('tab' => 'hoc-vien')));
+    $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
     if ($id <= 0) {
         lms_flash('error', 'Thiếu ID học viên.');
         header('Location: ' . lms_url($alias, 'man', array('tab' => 'hoc-vien')));
@@ -507,7 +524,8 @@ function lms_tk_giao_vien_form(\Lms\UserService $userSvc, $isEdit)
 function lms_tk_giao_vien_toggle_status(\Lms\UserService $userSvc, $action)
 {
     global $alias;
-    $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+    lms_require_post_csrf(lms_url($alias, 'man', array('tab' => 'giao-vien')));
+    $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
     if ($id <= 0) {
         lms_flash('error', 'Thiếu ID giáo viên.');
         header('Location: ' . lms_url($alias, 'man', array('tab' => 'giao-vien')));
@@ -526,7 +544,8 @@ function lms_tk_giao_vien_toggle_status(\Lms\UserService $userSvc, $action)
 function lms_tk_giao_vien_delete(\Lms\UserService $userSvc)
 {
     global $alias;
-    $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+    lms_require_post_csrf(lms_url($alias, 'man', array('tab' => 'giao-vien')));
+    $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
     if ($id <= 0) {
         lms_flash('error', 'Thiếu ID giáo viên.');
         header('Location: ' . lms_url($alias, 'man', array('tab' => 'giao-vien')));

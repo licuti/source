@@ -82,9 +82,10 @@ $formId = 'formSubmitTest_' . $testType;
                         'name' => 'test_files[]',
                         'id' => 'test_files_' . $testType,
                         'existing' => $submittedFiles,
-                        'max_files' => 5,
+                        'max_files' => \Lms\StudentCourseService::MAX_FILES,
+                        'max_size_mb' => 50,
                         'required' => true,
-                        'replace_hint' => $isSubmitted ? 'Nộp lại sẽ thay thế toàn bộ tệp đã nộp.' : '',
+                        'replace_hint' => $isSubmitted ? 'Nộp lại sẽ thay thế toàn bộ tệp đã nộp (tối đa ' . \Lms\StudentCourseService::MAX_FILES . ' tệp).' : '',
                         'browse_text' => 'chọn tệp bài làm',
                     )); ?>
 

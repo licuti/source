@@ -411,10 +411,11 @@ function lmld_session()
 {
     global $title, $template, $session, $students, $summaryLocked, $deadlineLabel,
            $sessionId, $weekMonday, $teacherId, $canEdit, $d, $user, $alias,
-           $hidePageTitle, $headerTitle, $backUrl;
+           $hidePageTitle, $headerTitle, $backUrl, $activeMenu, $from;
 
     $sessionId  = isset($_GET['id']) ? (int) $_GET['id'] : 0;
     $weekMonday = lmld_week_monday($_GET);
+    $from       = isset($_GET['from']) ? trim((string) $_GET['from']) : '';
     $sessionSvc = new \Lms\SessionService($d);
 
     $canEdit = lms_check_permission($d, $user, $alias, 'edit', 'teacher');
@@ -426,12 +427,13 @@ function lmld_session()
         exit;
     }
 
-    // BR deadline: chỉ sửa trước 12h trưa ngày kế tiếp
+    // BR deadline: 12h trưa ngày kế tiếp (hệ thống cho phép nộp trễ và ghi nhận tick)
     $deadline = $sessionSvc->computeHwDeadline(
         (string) $session['session_date'],
         isset($session['hw_deadline_time']) ? $session['hw_deadline_time'] : null
     );
-    $summaryLocked = $deadline !== null && strcmp(date('Y-m-d H:i:s'), $deadline) > 0;
+    $summaryLate = $deadline !== null && strcmp(date('Y-m-d H:i:s'), $deadline) > 0;
+    $summaryLocked = false;
     $deadlineLabel = $deadline !== null
         ? date('H:i d/m/Y', strtotime($deadline))
         : '';
@@ -490,6 +492,12 @@ function lmld_session()
         ));
     }
 
+    // Nếu điều hướng từ "Học viên của tôi" (hoặc không truyền week từ lịch dạy), giữ active menu "Học viên của tôi"
+    if ($from === 'hoc-vien' || empty($_GET['week'])) {
+        $activeMenu = 'lms-hoc-vien-cua-toi';
+        $from = 'hoc-vien';
+    }
+
     $title         = 'Buổi học ' . lmld_session_title($session);
     $template      = 'lms-lich-day/buoi';
     $hidePageTitle = true;
@@ -519,12 +527,17 @@ function lmld_save_session()
 {
     global $alias, $teacherId, $d;
 
-    $sessionId = isset($_POST['session_id']) ? (int) $_POST['session_id'] : 0;
+    $sessionId  = isset($_POST['session_id']) ? (int) $_POST['session_id'] : 0;
     $weekMonday = lmld_week_monday($_GET);
+    $from       = isset($_POST['from']) ? trim((string) $_POST['from']) : (isset($_GET['from']) ? trim((string) $_GET['from']) : '');
+    $params     = array('id' => $sessionId, 'week' => $weekMonday);
+    if ($from !== '') {
+        $params['from'] = $from;
+    }
 
     if (!lms_csrf_verify()) {
         lms_flash('error', 'Phiên làm việc không hợp lệ. Vui lòng tải lại trang và thử lại.');
-        header('Location: ' . lms_url($alias, 'buoi', array('id' => $sessionId, 'week' => $weekMonday)));
+        header('Location: ' . lms_url($alias, 'buoi', $params));
         exit;
     }
 
@@ -534,12 +547,16 @@ function lmld_save_session()
     $ok = $sessionSvc->updateLessonSummary($sessionId, $teacherId, $_POST, $files);
 
     if ($ok) {
-        lms_flash('success', 'Đã lưu lesson summary và giao bài tập về nhà.');
+        if ($sessionSvc->isLastUpdateLate()) {
+            lms_flash('warning', 'Đã lưu lesson summary và giao bài tập về nhà (Giao bài trễ: Hệ thống đã tự động ghi nhận 1 tick vi phạm).');
+        } else {
+            lms_flash('success', 'Đã lưu lesson summary và giao bài tập về nhà.');
+        }
     } else {
         $errors = $sessionSvc->errors();
         lms_flash('error', !empty($errors) ? reset($errors) : 'Không thể lưu lesson summary.');
     }
-    header('Location: ' . lms_url($alias, 'buoi', array('id' => $sessionId, 'week' => $weekMonday)));
+    header('Location: ' . lms_url($alias, 'buoi', $params));
     exit;
 }
 
@@ -549,12 +566,17 @@ function lmld_grade_student()
 {
     global $alias, $teacherId, $d;
 
-    $sessionId = isset($_POST['session_id']) ? (int) $_POST['session_id'] : 0;
+    $sessionId  = isset($_POST['session_id']) ? (int) $_POST['session_id'] : 0;
     $weekMonday = lmld_week_monday($_GET);
+    $from       = isset($_POST['from']) ? trim((string) $_POST['from']) : (isset($_GET['from']) ? trim((string) $_GET['from']) : '');
+    $params     = array('id' => $sessionId, 'week' => $weekMonday);
+    if ($from !== '') {
+        $params['from'] = $from;
+    }
 
     if (!lms_csrf_verify()) {
         lms_flash('error', 'Phiên làm việc không hợp lệ. Vui lòng tải lại trang và thử lại.');
-        header('Location: ' . lms_url($alias, 'buoi', array('id' => $sessionId, 'week' => $weekMonday)));
+        header('Location: ' . lms_url($alias, 'buoi', $params));
         exit;
     }
 
@@ -570,7 +592,7 @@ function lmld_grade_student()
         $errors = $sessionSvc->errors();
         lms_flash('error', !empty($errors) ? reset($errors) : 'Không thể chấm bài.');
     }
-    header('Location: ' . lms_url($alias, 'buoi', array('id' => $sessionId, 'week' => $weekMonday)));
+    header('Location: ' . lms_url($alias, 'buoi', $params));
     exit;
 }
 

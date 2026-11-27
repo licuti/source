@@ -368,6 +368,50 @@ class AdminRequestService extends LmsService
         $after = $this->db->safeFetchOne('select * from db_lms_tests where id = ? limit 1', array($testId));
         $this->audit('publish_test', 'tests', $testId, $before, $after, 'admin');
 
+        try {
+            $testInfo = $this->db->safeFetchOne(
+                'select t.id, t.title, t.class_id, t.created_by, c.name as class_name, c.class_code, c.teacher_id'
+                . ' from db_lms_tests t join db_lms_classes c on c.id = t.class_id'
+                . ' where t.id = ? limit 1',
+                array($testId)
+            );
+            if (!empty($testInfo)) {
+                $testTitle = (string) $testInfo['title'];
+                $className = (string) $testInfo['class_name'];
+                $classCode = (string) $testInfo['class_code'];
+                $targetTeacher = !empty($testInfo['created_by']) ? (int) $testInfo['created_by'] : (int) $testInfo['teacher_id'];
+                if ($targetTeacher > 0) {
+                    $this->notif->notify(
+                        $targetTeacher,
+                        'test_published',
+                        'Đề kiểm tra đã được phê duyệt',
+                        'Admin đã phê duyệt đề ' . $testTitle . ' cho lớp ' . $className . ' (' . $classCode . ').',
+                        function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-hoc-vien-cua-toi') : 'lms/teacher/lms-hoc-vien-cua-toi'
+                    );
+                }
+                // Báo cho toàn bộ học sinh active trong lớp
+                $students = $this->db->safeFetch(
+                    'select student_id from db_lms_class_students where class_id = ? and status = ?',
+                    array((int) $testInfo['class_id'], 'active')
+                );
+                if (!empty($students)) {
+                    $stuIds = array();
+                    foreach ($students as $st) {
+                        $stuIds[] = (int) $st['student_id'];
+                    }
+                    $this->notif->notifyMany(
+                        $stuIds,
+                        'test_published',
+                        'Bài kiểm tra mới',
+                        'Lớp ' . $className . ' có bài kiểm tra mới: ' . $testTitle . '. Hãy xem và nộp bài trước hạn.',
+                        function_exists('lms_url_to') ? lms_url_to('student', 'lms-khoa-hoc') : 'lms/student/lms-khoa-hoc'
+                    );
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[LMS notif publishTest] ' . $e->getMessage());
+        }
+
         return true;
     }
 
@@ -392,6 +436,10 @@ class AdminRequestService extends LmsService
             $this->addError('system', 'Bài test không tồn tại.');
             return false;
         }
+        if ((string) $before['status'] !== 'draft') {
+            $this->addError('status', 'Chỉ có thể xoá bài test ở trạng thái bản nháp (draft).');
+            return false;
+        }
 
         $this->db->beginTransaction();
         try {
@@ -400,8 +448,11 @@ class AdminRequestService extends LmsService
             $this->audit('delete_test', 'tests', $testId, $before, null, 'admin');
             $this->db->commit();
             return true;
-        } catch (\Exception $ex) {
-            $this->db->rollBack();
+        } catch (\Throwable $ex) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log(sprintf('[LMS][AdminRequestService] deleteTest failed test_id=%d: %s', (int) $testId, $ex->getMessage()));
             $this->addError('system', 'Không thể xoá bài test.');
             return false;
         }
@@ -425,6 +476,26 @@ class AdminRequestService extends LmsService
 
         if ($classId <= 0 || $topicId <= 0) {
             $this->addError('system', 'Thông tin lớp hoặc chuyên đề không hợp lệ.');
+            return false;
+        }
+
+        // SEC-04: topic phải thuộc lộ trình của lớp VÀ lớp chưa kết thúc / chưa huỷ
+        $topicBelongs = $this->db->safeFetchOne(
+            'select c.status from db_lms_classes c where c.id = ? and c.deleted_at is null and ('
+            . ' exists (select 1 from db_lms_class_topics x where x.class_id = c.id and x.topic_id = ?)'
+            . ' or exists (select 1 from db_lms_course_cycles cc join db_lms_cycle_topics ct on ct.cycle_id = cc.id'
+            . '   where cc.class_id = c.id and ct.topic_id = ?)'
+            . ' or exists (select 1 from db_lms_tests te where te.class_id = c.id and te.topic_id = ?)'
+            . ') limit 1',
+            array($classId, $topicId, $topicId, $topicId)
+        );
+        if (empty($topicBelongs)) {
+            $this->addError('topic', 'Chuyên đề không thuộc lộ trình của lớp này.');
+            return false;
+        }
+        $clsStatus = isset($topicBelongs['status']) ? (string) $topicBelongs['status'] : '';
+        if (in_array($clsStatus, array('finished', 'cancelled'), true)) {
+            $this->addError('class', 'Không thể bật/tắt minitest cho lớp học đã kết thúc hoặc đã huỷ.');
             return false;
         }
 
@@ -529,7 +600,11 @@ class AdminRequestService extends LmsService
             . ' join db_lms_students s on s.user_id = ?'
             . ' join db_lms_topics top on top.id = ?'
             . ' left join db_lms_teachers t on t.user_id = c.teacher_id'
-            . ' where c.id = ? and c.deleted_at is null'
+            . ' where c.id = ? and c.deleted_at is null and c.status <> \'cancelled\''
+            // SEC-03: Bắt buộc học viên phải đang active trong lớp/cycle (chặn học viên đã rút hoặc lớp/cycle huỷ)
+            . ' and (exists (select 1 from db_lms_class_students x where x.class_id = c.id and x.student_id = s.user_id and x.status = \'active\')'
+            . '   or exists (select 1 from db_lms_cycle_students y join db_lms_course_cycles yc on yc.id = y.cycle_id'
+            . '     where yc.class_id = c.id and y.student_id = s.user_id and y.status = \'active\' and yc.status <> \'cancelled\'))'
             . ' limit 1',
             array($studentId, $topicId, $classId)
         );
@@ -768,7 +843,7 @@ class AdminRequestService extends LmsService
         );
 
         if ($files !== null) {
-            $res = lms_save_files($files, 'test-graded/' . date('Ym'), array('maxFiles' => 4));
+            $res = lms_save_files($files, 'test-graded/' . date('Ym'), array('maxFiles' => 50, 'maxSize' => 50 * 1024 * 1024));
             if (empty($res['ok'])) {
                 $this->addError('graded_files', $res['error'] !== '' ? $res['error'] : 'Không lưu được file chấm.');
                 return false;

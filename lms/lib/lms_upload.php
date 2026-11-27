@@ -77,6 +77,19 @@ if (!function_exists('lms_prepare_private_upload_dir')) {
     }
 }
 
+if (!function_exists('lms_protect_private_upload_dirs')) {
+    /**
+     * Đảm bảo tất cả các thư mục riêng tư đều có .htaccess chặn truy cập web trực tiếp (SEC-06).
+     */
+    function lms_protect_private_upload_dirs()
+    {
+        $dirs = array('hw', 'feedback', 'test', 'test-graded', 'lesson', 'library', 'chat');
+        foreach ($dirs as $d) {
+            lms_prepare_private_upload_dir($d);
+        }
+    }
+}
+
 if (!function_exists('lms_save_files')) {
     /**
      * Lưu nhiều file từ cấu trúc $_FILES (multi-file).
@@ -164,7 +177,27 @@ if (!function_exists('lms_save_files')) {
             return array('ok' => false, 'paths' => array(), 'error' => 'Không tạo được thư mục lưu file.');
         }
 
-        $finfo = function_exists('finfo_open') ? finfo_open(FILEINFO_MIME_TYPE) : false;
+        // SEC-06 / REMAIN-SEC-03: Bảo vệ thư mục riêng tư bằng .htaccess (fail-closed nếu không bảo vệ được)
+        $topSub = explode('/', $subdir)[0];
+        $privateDirs = array('hw', 'feedback', 'test', 'test-graded', 'lesson', 'library', 'chat');
+        if (in_array($topSub, $privateDirs, true)) {
+            if (lms_prepare_private_upload_dir($topSub) === null) {
+                error_log('[LMS upload] Private upload directory protection failed for: ' . $topSub);
+                return array('ok' => false, 'paths' => array(), 'error' => 'Thư mục lưu tệp riêng tư chưa được bảo vệ an toàn.');
+            }
+        }
+
+        // SEC-07: Bắt buộc PHP fileinfo extension để kiểm tra MIME type thực tế (fail-closed)
+        if (!function_exists('finfo_open')) {
+            error_log('[LMS upload] PHP fileinfo extension is required.');
+            return array('ok' => false, 'paths' => array(), 'error' => 'Máy chủ thiếu PHP fileinfo extension để xác thực tệp an toàn.');
+        }
+
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if (!$finfo) {
+            error_log('[LMS upload] Failed to open fileinfo resource.');
+            return array('ok' => false, 'paths' => array(), 'error' => 'Không thể khởi tạo bộ kiểm tra định dạng tệp.');
+        }
 
         $paths = array();
         foreach ($real as $it) {
@@ -211,8 +244,9 @@ if (!function_exists('lms_save_files')) {
 
             try {
                 $random = bin2hex(random_bytes(8));
-            } catch (Exception $e) {
-                $random = md5(uniqid((string) mt_rand(), true) . microtime(true));
+            } catch (\Throwable $e) {
+                error_log('[LMS upload] CSPRNG failed: ' . $e->getMessage());
+                throw new \RuntimeException('Không thể sinh tên tệp ngẫu nhiên an toàn.');
             }
             $relative = ($subdir !== '' ? $subdir . '/' : '') . $random . '.' . $ext;
             if (!@move_uploaded_file($tmp, $base . '/' . $relative)) {

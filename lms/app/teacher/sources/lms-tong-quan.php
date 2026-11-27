@@ -105,16 +105,44 @@ foreach ($scheduleRows as $row) {
         . ' - ' . substr((string) $row['end_time'], 0, 5);
 }
 
+$studentClassRows = $d->safeFetch(
+    'select cs.student_id, c.id as class_id, c.class_type'
+    . ' from db_lms_class_students cs'
+    . ' join db_lms_classes c on c.id = cs.class_id and c.deleted_at is null'
+    . ' where c.teacher_id = ? and cs.status = \'active\' and c.status = \'active\''
+    . ' order by case when c.class_type = \'one_on_one\' then 0 else 1 end, c.id asc',
+    array($teacherId)
+);
+$primaryClassByStudent = array();
+foreach ($studentClassRows as $scRow) {
+    $sid = (int) $scRow['student_id'];
+    if (!isset($primaryClassByStudent[$sid])) {
+        $primaryClassByStudent[$sid] = array(
+            'class_id'   => (int) $scRow['class_id'],
+            'class_type' => (string) $scRow['class_type'],
+        );
+    }
+}
+
 foreach ($myStudents as $i => $stu) {
+    $sid = (int) $stu['student_id'];
     $name = trim((string) $stu['full_name']);
     $first = preg_split('/\s+/u', $name);
     $myStudents[$i]['initials'] = $first
         ? mb_strtoupper(mb_substr((string) $first[0], 0, 1, 'UTF-8'), 'UTF-8')
         : '?';
-    $myStudents[$i]['avatar_class'] = 'lms-avatar-' . ((int) $stu['student_id'] % 6);
-    $myStudents[$i]['schedules'] = isset($schedulesByStudent[(int) $stu['student_id']])
-        ? $schedulesByStudent[(int) $stu['student_id']]
+    $myStudents[$i]['avatar_class'] = 'lms-avatar-' . ($sid % 6);
+    $myStudents[$i]['schedules'] = isset($schedulesByStudent[$sid])
+        ? $schedulesByStudent[$sid]
         : array();
+    if (isset($primaryClassByStudent[$sid])) {
+        $pc = $primaryClassByStudent[$sid];
+        $myStudents[$i]['detail_url'] = $pc['class_type'] === 'group'
+            ? lms_url('lms-hoc-vien-cua-toi', 'chi-tiet-lop', array('class_id' => $pc['class_id']))
+            : lms_url('lms-hoc-vien-cua-toi', 'chi-tiet', array('class_id' => $pc['class_id'], 'student_id' => $sid));
+    } else {
+        $myStudents[$i]['detail_url'] = lms_url('lms-hoc-vien-cua-toi');
+    }
 }
 
 // ===================== Tác vụ cần xử lý =====================

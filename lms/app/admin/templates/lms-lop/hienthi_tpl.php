@@ -273,6 +273,7 @@ foreach ($weekdays as $dw => $lbl) {
                                 <?php if ($canDelete): ?>
                                     <?php if ($canEdit): ?><span class="text-muted mx-1">|</span><?php endif; ?>
                                     <a href="<?= e(lms_url($alias, 'xoa', array('id' => (int) $r['id']))) ?>"
+                                       data-lms-post
                                        class="text-danger lms-confirm-delete"
                                        title="Xoá lớp học">Xoá</a>
                                 <?php endif; ?>

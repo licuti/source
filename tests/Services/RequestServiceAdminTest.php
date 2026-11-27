@@ -270,7 +270,7 @@ class RequestServiceAdminTest extends LmsTestCase
         $this->assertSame((string) $this->adminId, (string) $req['processed_by']);
         $this->assertNotEmpty($req['processed_at']);
 
-        // Session mới status upcoming, teacher_id từ request, không có topic
+        // Session mới status upcoming, teacher_id từ request, không có topic, gắn đúng cycle_id
         $sessions = $this->db->safeFetch(
             'select * from db_lms_sessions where class_id = ? and session_date = ? and start_time = ?',
             array($this->classId, $date, '20:00:00')
@@ -279,6 +279,11 @@ class RequestServiceAdminTest extends LmsTestCase
         $this->assertSame('upcoming', (string) $sessions[0]['status']);
         $this->assertSame((string) $this->teacherId, (string) $sessions[0]['teacher_id']);
         $this->assertNull($sessions[0]['topic_id']);
+
+        $cycleSvc = new \Lms\CourseCycleService($this->db);
+        $expectedCycleId = $cycleSvc->resolveActiveCycleId($this->classId);
+        $this->assertGreaterThan(0, $expectedCycleId);
+        $this->assertSame((string) $expectedCycleId, (string) $sessions[0]['cycle_id']);
 
         // remaining_sessions giảm 1
         $this->assertSame(15, $this->remainingSessions());
@@ -292,6 +297,61 @@ class RequestServiceAdminTest extends LmsTestCase
 
         // Audit row
         $this->assertSame(1, (int) $this->db->count('db_lms_audit_logs', 'action = ?', array('approve_request')));
+
+        // Kiểm tra thông báo request_approved
+        $notif = $this->db->safeFetchOne(
+            'select * from db_lms_notifications where user_id = ? and type = ?',
+            array($this->teacherId, 'request_approved')
+        );
+        $this->assertNotEmpty($notif, 'Người gửi yêu cầu phải nhận được thông báo request_approved');
+    }
+
+    public function testApproveAddSessionFailsWhenDateIsInPast()
+    {
+        $pastDate = date('Y-m-d', strtotime('-1 day'));
+        $this->db->insert('db_lms_requests', array(
+            'class_id'     => $this->classId,
+            'teacher_id'   => $this->teacherId,
+            'request_type' => 'add_session',
+            'status'       => 'pending',
+            'description'  => 'Buổi học bù',
+            'payload'      => json_encode(array(
+                'session_date' => $pastDate,
+                'start_time'   => '20:00',
+                'end_time'     => '21:30',
+            )),
+            'created_at'   => date('Y-m-d H:i:s'),
+        ));
+        $id = (int) $this->db->insertId;
+
+        $ok = $this->svc->approveRequest($id, $this->adminId);
+        $this->assertFalse($ok);
+        $errors = $this->svc->errors();
+        $this->assertArrayHasKey('payload', $errors);
+        $this->assertStringContainsString('quá khứ', $errors['payload']);
+
+        // Request vẫn pending
+        $req = $this->db->safeFetchOne('select status from db_lms_requests where id = ?', array($id));
+        $this->assertSame('pending', (string) $req['status']);
+    }
+
+    public function testApproveAddSessionFailsWhenNoActiveCycle()
+    {
+        $date = $this->nonMonday(12);
+        $id = $this->createAddSessionRequest($date);
+
+        // Đóng toàn bộ cycle của lớp
+        $this->db->update('db_lms_course_cycles', array('status' => 'closed'), 'class_id = ?', array($this->classId));
+
+        $ok = $this->svc->approveRequest($id, $this->adminId);
+        $this->assertFalse($ok);
+        $errors = $this->svc->errors();
+        $this->assertArrayHasKey('class_id', $errors);
+        $this->assertStringContainsString('chu kỳ khóa học', $errors['class_id']);
+
+        // Request vẫn pending
+        $req = $this->db->safeFetchOne('select status from db_lms_requests where id = ?', array($id));
+        $this->assertSame('pending', (string) $req['status']);
     }
 
     public function testApproveAddSessionFailsWhenNoRemaining()
@@ -434,6 +494,43 @@ class RequestServiceAdminTest extends LmsTestCase
 
         // remaining_sessions giảm theo số slot (2)
         $this->assertSame(14, $this->remainingSessions());
+
+        // REMAIN-LOGIC-02 (End-to-End):
+        // 1. Buổi upcoming đã pre-generate theo lịch cũ (18:00) tại tuần kế tiếp ($nextMonday) phải được dọn sạch, không tồn tại song song với lịch mới (20:00)
+        $oldNextMondayCount = (int) $this->db->count(
+            'db_lms_sessions',
+            'class_id = ? and session_date = ? and start_time = ?',
+            array($this->classId, $nextMonday, '18:00:00')
+        );
+        $this->assertSame(0, $oldNextMondayCount, 'Buổi upcoming theo lịch cũ tại tuần kế tiếp phải được xoá khi đổi lịch cố định');
+
+        // 2. Sinh session cho tuần tương lai qua cả generateForCycle và generateForClass -> chỉ sinh lịch mới (20:00), không sinh lịch cũ (18:00)
+        $activeCycle = $this->db->safeFetchOne('select id from db_lms_course_cycles where class_id = ? and status = ?', array($this->classId, 'active'));
+        $activeCycleId = (int) $activeCycle['id'];
+
+        $futureMonday = date('Y-m-d', strtotime('+35 days', strtotime('monday this week')));
+        $futureSunday = date('Y-m-d', strtotime('+6 days', strtotime($futureMonday)));
+        $sessSvc = new SessionService($this->db);
+        $sessSvc->generateForCycle($this->classId, $activeCycleId, $this->teacherId, $futureMonday, $futureSunday);
+
+        $newSchedMonCount = (int) $this->db->count(
+            'db_lms_sessions',
+            'class_id = ? and cycle_id = ? and session_date = ? and start_time = ?',
+            array($this->classId, $activeCycleId, $futureMonday, '20:00:00')
+        );
+        $newSchedTueCount = (int) $this->db->count(
+            'db_lms_sessions',
+            'class_id = ? and cycle_id = ? and session_date = ? and start_time = ?',
+            array($this->classId, $activeCycleId, date('Y-m-d', strtotime('+1 day', strtotime($futureMonday))), '20:00:00')
+        );
+        $oldSchedCount = (int) $this->db->count(
+            'db_lms_sessions',
+            'class_id = ? and session_date = ? and start_time = ?',
+            array($this->classId, $futureMonday, '18:00:00')
+        );
+        $this->assertSame(1, $newSchedMonCount, 'Lịch cố định mới Thứ 2 20:00 phải được sinh cho tuần tương lai');
+        $this->assertSame(1, $newSchedTueCount, 'Lịch cố định mới Thứ 3 20:00 phải được sinh cho tuần tương lai');
+        $this->assertSame(0, $oldSchedCount, 'Lịch cố định cũ 18:00 đã hết hiệu lực không được sinh nữa');
     }
 
     public function testApproveChangeScheduleConflictRollsBackAll()
@@ -597,6 +694,14 @@ class RequestServiceAdminTest extends LmsTestCase
         $this->assertSame(0, $count);
 
         $this->assertSame(1, (int) $this->db->count('db_lms_audit_logs', 'action = ?', array('reject_request')));
+
+        // Kiểm tra thông báo request_rejected
+        $notif = $this->db->safeFetchOne(
+            'select * from db_lms_notifications where user_id = ? and type = ?',
+            array($this->teacherId, 'request_rejected')
+        );
+        $this->assertNotEmpty($notif, 'Người gửi yêu cầu phải nhận được thông báo request_rejected');
+        $this->assertStringContainsString('Lịch không phù hợp', (string) $notif['message']);
     }
 
     public function testRejectRequiresAdminNote()
@@ -663,5 +768,103 @@ class RequestServiceAdminTest extends LmsTestCase
 
         // Ngày không hợp lệ → false
         $this->assertFalse($sessSvc->hasTeacherScheduleConflict($this->teacherId, 'bad-date', '18:30', '20:00'));
+    }
+
+    public function testGetTestResultDetailCompositeAuthorization()
+    {
+        $adminReqSvc = new \Lms\AdminRequestService($this->db);
+
+        $cls = $this->db->safeFetchOne('select subject_id from db_lms_classes where id = ?', array($this->classId));
+        $subjectId = (int) $cls['subject_id'];
+
+        // Tạo topic
+        $this->db->safeExec(
+            "INSERT INTO db_lms_topics (subject_id, name, max_sessions, order_index) VALUES (?, 'Admin Test Topic', 2, 1)",
+            array($subjectId)
+        );
+        $topicId = (int) $this->db->insertId;
+
+        // Tạo outsider student
+        $users = new \Lms\UserService($this->db);
+        $outsiderId = $users->createUser('sec03_outsider', 'pass1234', 'student');
+        $this->db->safeExec(
+            "INSERT INTO db_lms_students (user_id, student_code, full_name, status) VALUES (?, 'OUT03', 'Outsider Student', 'studying')",
+            array($outsiderId)
+        );
+
+        // 1. Active student trong lớp ($this->studentId) -> Trả về kết quả
+        $resActive = $adminReqSvc->getTestResultDetail($this->classId, $this->studentId, $topicId);
+        $this->assertNotNull($resActive);
+        $this->assertArrayHasKey('head', $resActive);
+        $this->assertEquals($this->classId, (int) $resActive['head']['class_id']);
+
+        // 2. Outsider student không thuộc lớp -> Trả về null
+        $resOutsider = $adminReqSvc->getTestResultDetail($this->classId, $outsiderId, $topicId);
+        $this->assertNull($resOutsider);
+
+        // 3. Học viên bị đổi trạng thái sang inactive/dropped trong lớp và cycle -> Trả về null
+        $this->db->safeExec(
+            "UPDATE db_lms_class_students SET status = 'dropped' WHERE class_id = ? AND student_id = ?",
+            array($this->classId, $this->studentId)
+        );
+        $this->db->safeExec(
+            "UPDATE db_lms_cycle_students cs JOIN db_lms_course_cycles cc ON cc.id = cs.cycle_id SET cs.status = 'dropped' WHERE cc.class_id = ? AND cs.student_id = ?",
+            array($this->classId, $this->studentId)
+        );
+        $resDropped = $adminReqSvc->getTestResultDetail($this->classId, $this->studentId, $topicId);
+        $this->assertNull($resDropped);
+
+        // Revert lại active
+        $this->db->safeExec(
+            "UPDATE db_lms_class_students SET status = 'active' WHERE class_id = ? AND student_id = ?",
+            array($this->classId, $this->studentId)
+        );
+        $this->db->safeExec(
+            "UPDATE db_lms_cycle_students cs JOIN db_lms_course_cycles cc ON cc.id = cs.cycle_id SET cs.status = 'active' WHERE cc.class_id = ? AND cs.student_id = ?",
+            array($this->classId, $this->studentId)
+        );
+
+        // 4. Lớp bị cancelled -> Trả về null
+        $this->db->safeExec(
+            "UPDATE db_lms_classes SET status = 'cancelled' WHERE id = ?",
+            array($this->classId)
+        );
+        $resCancelled = $adminReqSvc->getTestResultDetail($this->classId, $this->studentId, $topicId);
+        $this->assertNull($resCancelled);
+    }
+
+    public function testToggleMinitestRespectsClassStatusLifecycle()
+    {
+        $adminReqSvc = new \Lms\AdminRequestService($this->db);
+        $cls = $this->db->safeFetchOne('select subject_id from db_lms_classes where id = ?', array($this->classId));
+        $subjectId = (int) $cls['subject_id'];
+
+        // Tạo topic
+        $this->db->safeExec(
+            "INSERT INTO db_lms_topics (subject_id, name, max_sessions, has_minitest, minitest_file_url) VALUES (?, 'Topic MiniTest', 4, 1, 'test/202611/mini.pdf')",
+            array($subjectId)
+        );
+        $topicId = (int) $this->db->insertId;
+        $this->db->safeExec(
+            "INSERT INTO db_lms_class_topics (class_id, topic_id, order_index) VALUES (?, ?, 1)",
+            array($this->classId, $topicId)
+        );
+
+        // 1. Lớp active -> toggle thành công
+        $this->db->safeExec("UPDATE db_lms_classes SET status = 'active' WHERE id = ?", array($this->classId));
+        $okActive = $adminReqSvc->toggleMinitest($this->classId, $topicId, true, $this->adminId);
+        $this->assertTrue($okActive);
+
+        // 2. Lớp finished -> toggle thất bại (SEC-04)
+        $this->db->safeExec("UPDATE db_lms_classes SET status = 'finished' WHERE id = ?", array($this->classId));
+        $okFinished = $adminReqSvc->toggleMinitest($this->classId, $topicId, false, $this->adminId);
+        $this->assertFalse($okFinished);
+        $this->assertArrayHasKey('class', $adminReqSvc->errors());
+
+        // 3. Lớp cancelled -> toggle thất bại (SEC-04)
+        $this->db->safeExec("UPDATE db_lms_classes SET status = 'cancelled' WHERE id = ?", array($this->classId));
+        $okCancelled = $adminReqSvc->toggleMinitest($this->classId, $topicId, false, $this->adminId);
+        $this->assertFalse($okCancelled);
+        $this->assertArrayHasKey('class', $adminReqSvc->errors());
     }
 }

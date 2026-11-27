@@ -101,7 +101,9 @@ $auditLogs = isset($detail['audit_logs']) && is_array($detail['audit_logs']) ? $
                             'name' => 'hw_files[]',
                             'id' => 'admin-hw-files-' . (int) $session['id'],
                             'existing' => $attachedFiles,
-                            'max_files' => max(1, 4 - count($attachedFiles)),
+                            'max_files' => max(0, 50 - count($attachedFiles)),
+                            'max_total' => 50,
+                            'max_size_mb' => 50,
                             'browse_text' => 'chọn tệp đính kèm',
                         )); ?>
                     </div>
@@ -174,7 +176,9 @@ $auditLogs = isset($detail['audit_logs']) && is_array($detail['audit_logs']) ? $
                                         'name' => 'teacher_feedback_files[]',
                                         'id' => 'admin-feedback-files-' . (int) $student['id'],
                                         'existing' => $student['teacher_feedback_files'],
-                                        'max_files' => max(1, 4 - count($student['teacher_feedback_files'])),
+                                        'max_files' => max(0, 50 - count($student['teacher_feedback_files'])),
+                                        'max_total' => 50,
+                                        'max_size_mb' => 50,
                                         'browse_text' => 'chọn tệp nhận xét',
                                     )); ?>
                                 </div>

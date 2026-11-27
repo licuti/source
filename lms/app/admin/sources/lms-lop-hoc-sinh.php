@@ -234,8 +234,10 @@ function lmlhs_remove(\Lms\EnrolmentService $enrolSvc)
 
     $type = lmlhs_tab_type();
 
-    $studentId = isset($_GET['student_id']) ? (int) $_GET['student_id'] : 0;
-    $classId   = isset($_GET['class_id']) ? (int) $_GET['class_id'] : 0;
+    lms_require_post_csrf(lms_url($alias, 'man', array('type' => $type)));
+
+    $studentId = isset($_POST['student_id']) ? (int) $_POST['student_id'] : 0;
+    $classId   = isset($_POST['class_id']) ? (int) $_POST['class_id'] : 0;
 
     if ($studentId <= 0 || $classId <= 0) {
         lms_flash('error', 'Thiếu thông tin học viên hoặc lớp.');

@@ -15,8 +15,14 @@
 <?php endif; ?>
 
 <div class="lms-card">
-    <div class="lms-card-header">
-        <i class="fa-solid fa-bell me-1"></i> Tất cả thông báo
+    <div class="lms-card-header d-flex justify-content-between align-items-center">
+        <span><i class="fa-solid fa-bell me-1"></i> Tất cả thông báo</span>
+        <?php if ($unreadCount > 0): ?>
+            <button type="button" class="btn btn-sm btn-outline-secondary lms-mark-all-read"
+                    data-url="<?= e(lms_url('lms-thong-bao', 'mark_all_read')) ?>">
+                <i class="fa-solid fa-check-double me-1"></i> Đánh dấu tất cả đã đọc
+            </button>
+        <?php endif; ?>
     </div>
     <div class="lms-card-body">
         <?php if (empty($notifications)): ?>
@@ -49,7 +55,7 @@
                             <?= e((string) $n['created_at']) ?>
                         </div>
                         <?php if ($link !== ''): ?>
-                            <a href="<?= e($link) ?>" class="lms-link" style="font-size:.83rem;">
+                            <a href="<?= e($link) ?>" class="lms-link lms-notif-link" data-notif-id="<?= (int) $n['id'] ?>" style="font-size:.83rem;">
                                 Xem chi tiết <i class="fa-solid fa-arrow-right ms-1"></i>
                             </a>
                         <?php endif; ?>

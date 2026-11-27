@@ -220,6 +220,10 @@ class PayrollServiceTest extends LmsTestCase
         $this->assertSame(150000.0, $stats['salary']);
         $rows = $this->salaryRows();
         $this->assertSame('150000.00', $rows[0]['amount']);
+
+        // FIN-01: Session snapshot phải lưu mức % cơ sở gốc (48%), KHÔNG bị ghi đè mức phạt (30%)
+        $sessRow = $this->db->safeFetchOne('select teacher_percentage from db_lms_sessions limit 1');
+        $this->assertEquals(48.0, (float) $sessRow['teacher_percentage']);
     }
 
     public function testCloseMonth_DemotedFeeUsesDirectPercentageWhenBelowCurrent()
@@ -810,5 +814,218 @@ class PayrollServiceTest extends LmsTestCase
         $unpayDup = $this->svc->unpayByDateRange(array($this->teacherId), '2026-10-01', '2026-10-15', 'Hoàn tác lần 2', 0, true);
         $this->assertSame(0, $unpayDup['reverted_transactions']);
         $this->assertSame(1020000.0, $this->svc->unpaidBalanceForTeacher($this->teacherId, false));
+    }
+
+    /**
+     * DATA-07: unpayByDateRange phải atomic — batch sau lỗi thì batch trước KHÔNG được void.
+     */
+    public function testUnpayByDateRangeIsAtomicWhenLaterBatchFails()
+    {
+        $this->createSession('2026-10-05', 'finished');
+        $this->createSession('2026-10-20', 'finished');
+
+        $this->assertTrue($this->svc->payBatch(array($this->teacherId), '2026-10-01', '2026-10-15', 'Đợt 1', 0)['ok']);
+        $this->assertTrue($this->svc->payBatch(array($this->teacherId), '2026-10-16', '2026-10-31', 'Đợt 2', 0)['ok']);
+
+        $batches = $this->db->safeFetch('select id, status from db_lms_payment_batches order by id', array());
+        $this->assertCount(2, $batches);
+        $secondId = (int) $batches[1]['id'];
+
+        // Giả lập lỗi DB khi void batch thứ 2
+        $this->db->safeExec('DROP TRIGGER IF EXISTS trg_test_block_void');
+        $this->db->safeExec(
+            'CREATE TRIGGER trg_test_block_void BEFORE UPDATE ON db_lms_payment_batches FOR EACH ROW'
+            . ' BEGIN IF OLD.id = ' . $secondId . " AND NEW.status = 'void' THEN"
+            . " SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'forced failure'; END IF; END"
+        );
+
+        try {
+            $res = $this->svc->unpayByDateRange(array($this->teacherId), '2026-10-01', '2026-10-31', 'Hoàn tác', 0, true);
+        } finally {
+            $this->db->safeExec('DROP TRIGGER IF EXISTS trg_test_block_void');
+        }
+
+        $this->assertFalse($res['ok']);
+        $after = $this->db->safeFetch('select status from db_lms_payment_batches order by id', array());
+        $this->assertSame(array('paid', 'paid'), array_column($after, 'status'));
+        $this->assertSame(0, (int) $this->db->count('db_lms_transactions', 'status = ?', array('draft')));
+        $this->assertSame(0, $this->db->transactionDepth());
+    }
+
+    /**
+     * FIN-03: Request-level Idempotency — truyền cùng groupCode / request key sẽ trả về kết quả batch cũ, không sinh duplicate.
+     */
+    public function testPayBatchRequestIdempotencyReturnsExistingBatchWithoutDuplicates()
+    {
+        $this->createSession('2026-10-05', 'finished');
+
+        $reqKey = 'REQ-TEST-KEY-' . bin2hex(random_bytes(4));
+
+        // Lần 1: Thanh toán thành công
+        $res1 = $this->svc->payBatch(array($this->teacherId), '2026-10-01', '2026-10-15', 'Thanh toán đợt 1', 0, $reqKey);
+        $this->assertTrue($res1['ok']);
+        $this->assertSame(1, $res1['paid_teachers']);
+        $this->assertCount(1, $res1['batches']);
+
+        // Lần 2: Client retry hoặc concurrent submit cùng request key
+        $res2 = $this->svc->payBatch(array($this->teacherId), '2026-10-01', '2026-10-15', 'Thanh toán đợt 1 retry', 0, $reqKey);
+        $this->assertTrue($res2['ok']);
+        $this->assertTrue(!empty($res2['idempotent']));
+        $this->assertSame($res1['total_net_amount'], $res2['total_net_amount']);
+        $this->assertSame($res1['batches'], $res2['batches']);
+
+        // Đảm bảo trong database chỉ có đúng 1 payment batch được tạo
+        $batchCount = (int) $this->db->count('db_lms_payment_batches', 'group_code = ?', array($reqKey));
+        $this->assertSame(1, $batchCount);
+    }
+
+    public function testSyncPayableSessionsForRangeConcurrentDuplicateHandling()
+    {
+        $sessId = $this->createSession('2026-10-10', 'finished');
+
+        // Tạo kết nối database thứ 2 hoàn toàn độc lập (Worker 2) trỏ đúng test DB
+        $testDbName = getenv('LMS_TEST_DB') ?: 'phuongnamv_db_lms_test';
+        $db2Cfg = lms_db_config();
+        $db2Cfg['name'] = $testDbName;
+        $db2 = new \LmsDb($db2Cfg);
+        $svc2 = new PayrollService($db2);
+
+        // Worker 1 chạy trên Connection 1
+        $res1 = $this->svc->syncPayableSessionsForRange(array($this->teacherId), '2026-10-01', '2026-10-31');
+        $this->assertSame(1, $res1['synced_count']);
+
+        // Worker 2 chạy trên Connection 2 độc lập cùng khoảng thời gian -> phát hiện đã có transaction, bỏ qua an toàn
+        $res2 = $svc2->syncPayableSessionsForRange(array($this->teacherId), '2026-10-01', '2026-10-31');
+        $this->assertSame(0, $res2['synced_count']);
+
+        // Kịch bản race condition: Worker 2 cố tình INSERT trực tiếp cùng (teacher_id, session_id, type)
+        // để kích hoạt và kiểm chứng unique constraint uk_txn_teacher_session_type
+        $insertResult = true;
+        try {
+            $insertResult = $db2->insert('db_lms_transactions', array(
+                'teacher_id'       => $this->teacherId,
+                'session_id'       => $sessId,
+                'type'             => 'salary_session',
+                'amount'           => 100000.0,
+                'status'           => 'draft',
+                'transaction_date' => date('Y-m-d'),
+            ));
+        } catch (\PDOException $e) {
+            $insertResult = false;
+        }
+        $this->assertFalse($insertResult, 'Lệnh insert trùng từ connection thứ 2 phải trả về false hoặc ném ngoại lệ do vướng uk_txn_teacher_session_type');
+
+        // Khẳng định trong DB chỉ có đúng 1 bản ghi salary transaction
+        $txCount = (int) $this->db->count('db_lms_transactions', 'teacher_id = ? and session_id = ? and type = ?', array($this->teacherId, $sessId, 'salary_session'));
+        $this->assertSame(1, $txCount);
+    }
+
+    /**
+     * FIN-03: Race condition test thực tế giữa 2 process worker chạy song song qua proc_open.
+     * Cả 2 worker đồng thời kích hoạt syncPayableSessionsForRange cho cùng 1 buổi học.
+     * Xác nhận: 1 worker thành công, 1 worker an toàn bỏ qua, không phát sinh duplicate trong DB.
+     */
+    public function testTrueConcurrentTwoWorkersRaceConditionHandling()
+    {
+        $sessId = $this->createSession('2026-10-20', 'finished');
+        $teacherId = (int) $this->teacherId;
+
+        $testDbName = getenv('LMS_TEST_DB') ?: 'phuongnamv_db_lms_test';
+        $workerScript = dirname(__DIR__) . '/worker_payroll_race.php';
+        $cmd = PHP_BINARY . ' ' . escapeshellarg($workerScript) . ' ' . $teacherId . ' ' . escapeshellarg($testDbName);
+
+        $descriptors = array(
+            1 => array('pipe', 'w'),
+            2 => array('pipe', 'w'),
+        );
+
+        // Khởi động đồng thời cả 2 worker process
+        $p1 = proc_open($cmd, $descriptors, $pipes1);
+        $p2 = proc_open($cmd, $descriptors, $pipes2);
+
+        $this->assertIsResource($p1);
+        $this->assertIsResource($p2);
+
+        $out1 = stream_get_contents($pipes1[1]);
+        $err1 = stream_get_contents($pipes1[2]);
+        $out2 = stream_get_contents($pipes2[1]);
+        $err2 = stream_get_contents($pipes2[2]);
+        fclose($pipes1[1]);
+        fclose($pipes1[2]);
+        fclose($pipes2[1]);
+        fclose($pipes2[2]);
+
+        $exit1 = proc_close($p1);
+        $exit2 = proc_close($p2);
+
+        $this->assertSame(0, $exit1, 'Worker 1 error: ' . $err1 . ' | out: ' . $out1);
+        $this->assertSame(0, $exit2, 'Worker 2 error: ' . $err2 . ' | out: ' . $out2);
+
+        $res1 = json_decode($out1, true);
+        $res2 = json_decode($out2, true);
+
+        $this->assertIsArray($res1, 'Worker 1 trả về JSON: ' . $out1);
+        $this->assertIsArray($res2, 'Worker 2 trả về JSON: ' . $out2);
+
+        $this->assertSame($testDbName, isset($res1['db_name']) ? $res1['db_name'] : '', 'Worker 1 phải dùng đúng test DB');
+        $this->assertSame($testDbName, isset($res2['db_name']) ? $res2['db_name'] : '', 'Worker 2 phải dùng đúng test DB');
+
+        $count1 = isset($res1['synced_count']) ? (int) $res1['synced_count'] : 0;
+        $count2 = isset($res2['synced_count']) ? (int) $res2['synced_count'] : 0;
+
+        // Tổng số session được sync qua race condition giữa 2 worker phải chính xác là 1
+        $this->assertSame(1, $count1 + $count2, 'Tổng số session được sync qua race condition phải đúng bằng 1.');
+
+        // Kiểm tra trong DB: chỉ có đúng 1 bản ghi giao dịch lương được tạo
+        $txCount = (int) $this->db->count(
+            'db_lms_transactions',
+            'teacher_id = ? and session_id = ? and type = ?',
+            array($teacherId, $sessId, 'salary_session')
+        );
+        $this->assertSame(1, $txCount, 'Database chỉ được phép ghi nhận duy nhất 1 bản ghi salary_session.');
+    }
+
+    public function testWorkerPayrollRaceRejectsNonTestDatabase()
+    {
+        $workerScript = dirname(__DIR__) . '/worker_payroll_race.php';
+
+        // 1. Truyền tên DB thật (không kết thúc bằng _test) -> phải bị chặn với exit code 2
+        $cmdProd = PHP_BINARY . ' ' . escapeshellarg($workerScript) . ' ' . (int) $this->teacherId . ' ' . escapeshellarg('phuongnamv_db');
+        $descriptors = array(
+            1 => array('pipe', 'w'),
+            2 => array('pipe', 'w'),
+        );
+        $p1 = proc_open($cmdProd, $descriptors, $pipes1);
+        $this->assertIsResource($p1);
+        $out1 = stream_get_contents($pipes1[1]);
+        $err1 = stream_get_contents($pipes1[2]);
+        fclose($pipes1[1]);
+        fclose($pipes1[2]);
+        $exitCode1 = proc_close($p1);
+
+        $this->assertSame(2, $exitCode1, 'Worker phải từ chối chạy với exit code 2 khi DB không phải _test.');
+        $this->assertStringContainsString('SAFETY VIOLATION', $err1);
+        $this->assertSame('', trim((string) $out1));
+
+        // 2. Không truyền tham số DB và xóa LMS_TEST_DB trong env -> phải fail-closed với exit code 2 (không tự fallback)
+        $inlineMissing = 'putenv("LMS_TEST_DB="); $_ENV["LMS_TEST_DB"] = ""; $argv = array("worker_payroll_race.php", "' . (int) $this->teacherId . '"); require ' . var_export($workerScript, true) . ';';
+        $descriptorsStdin = array(
+            0 => array('pipe', 'r'),
+            1 => array('pipe', 'w'),
+            2 => array('pipe', 'w'),
+        );
+        $p2 = proc_open(PHP_BINARY . ' -r "eval(base64_decode(stream_get_contents(STDIN)));"', $descriptorsStdin, $pipes2);
+        $this->assertIsResource($p2);
+        fwrite($pipes2[0], base64_encode($inlineMissing));
+        fclose($pipes2[0]);
+        $out2 = stream_get_contents($pipes2[1]);
+        $err2 = stream_get_contents($pipes2[2]);
+        fclose($pipes2[1]);
+        fclose($pipes2[2]);
+        $exitCode2 = proc_close($p2);
+
+        $this->assertSame(2, $exitCode2, 'Worker phải fail-closed khi thiếu tham số và thiếu LMS_TEST_DB. err=' . $err2);
+        $this->assertStringContainsString('SAFETY VIOLATION', $err2);
+        $this->assertSame('', trim((string) $out2));
     }
 }

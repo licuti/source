@@ -159,7 +159,7 @@ foreach ($tabLabels as $type => $label) {
                                                     'size'    => 'sm',
                                                     'icon'    => 'fa-solid fa-trash',
                                                     'confirm' => 'Bạn có chắc muốn xoá học viên khỏi lớp này? Các buổi học đã có dữ liệu sẽ được giữ lại.',
-                                                    'attrs'   => array('title' => 'Xoá khỏi lớp'),
+                                                    'attrs'   => array('title' => 'Xoá khỏi lớp', 'data-lms-post' => '1'),
                                                 )); ?>
                                             <?php endif; ?>
                                         </div>

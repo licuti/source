@@ -15,8 +15,9 @@ if (!defined('_source')) {
     die('Error');
 }
 
-$d    = lms_db();
-$user = lms_current_user();
+$d     = lms_db();
+$user  = lms_current_user();
+$alias = 'lms-hoc-vien-cua-toi';
 
 $teacherId = is_array($user) && !empty($user['id']) ? (int) $user['id'] : 0;
 $action = isset($a) ? (string) $a : 'man';
@@ -77,6 +78,13 @@ if (!function_exists('lms_hv_group_visible_sessions')) {
         });
         return $visible;
     }
+}
+
+if (in_array($action, array(
+    'luu-cham-test', 'mo-chuyen-de', 'gui-test',
+    'them-buoi', 'them-buoi-lop', 'cham-btvn-lop',
+), true)) {
+    lms_form_guard($d, $user, $alias, 'edit', 'teacher');
 }
 
 if ($action === 'chi-tiet-lop') {
@@ -195,7 +203,8 @@ if ($action === 'cham-btvn-lop') {
         $ssId,
         $teacherId,
         $_POST,
-        isset($_FILES['teacher_feedback_files']) ? $_FILES['teacher_feedback_files'] : null
+        isset($_FILES['teacher_feedback_files']) ? $_FILES['teacher_feedback_files'] : null,
+        $sessionId
     );
     if ($ok) {
         lms_flash('success', 'Đã lưu kết quả chấm BTVN.');
@@ -406,23 +415,49 @@ if ($action === 'gui-test') {
         'review_score' => $reviewScore !== '' ? $reviewScore : null,
         'lesson_summary_url' => $lessonSummaryUrl !== '' ? $lessonSummaryUrl : null,
     );
-    $base['test_type'] = 'test';
-    $base['title'] = $valid['topic_name'] . ' - Test';
-    $ok = $d->insert('db_lms_tests', $base);
-    if ($ok && !empty($valid['has_minitest'])) {
-        $base['test_type'] = 'minitest';
-        $base['title'] = $valid['topic_name'] . ' - Minitest';
-        $base['test_file_url'] = !empty($valid['minitest_file_url']) ? $valid['minitest_file_url'] : null;
-        $d->insert('db_lms_tests', $base);
+    $d->beginTransaction();
+    $ok = false;
+    $unlockedNext = false;
+    try {
+        $base['test_type'] = 'test';
+        $base['title'] = $valid['topic_name'] . ' - Test';
+        $okTest = $d->insert('db_lms_tests', $base);
+        if (!$okTest) {
+            throw new \RuntimeException('Không thể tạo bài test.');
+        }
+
+        if (!empty($valid['has_minitest'])) {
+            $base['test_type'] = 'minitest';
+            $base['title'] = $valid['topic_name'] . ' - Minitest';
+            $base['test_file_url'] = !empty($valid['minitest_file_url']) ? $valid['minitest_file_url'] : null;
+            $okMini = $d->insert('db_lms_tests', $base);
+            if (!$okMini) {
+                throw new \RuntimeException('Không thể tạo bài minitest.');
+            }
+        }
+
+        $cycleSvc = new \Lms\CourseCycleService($d);
+        $unlockedNext = $cycleSvc->unlockNextTopicAfterTest($classId, $cycleId, $studentId, $topicId, $teacherId);
+        if (!$unlockedNext) {
+            throw new \RuntimeException('Không thể mở khóa chuyên đề tiếp theo.');
+        }
+
+        $d->commit();
+        $ok = true;
+    } catch (\Throwable $e) {
+        if ($d->inTransaction()) {
+            $d->rollBack();
+        }
+        error_log('[LMS gui-test error] ' . $e->getMessage());
+        $ok = false;
     }
+
     if (!$ok) {
         lms_flash('error', 'Không thể tạo yêu cầu test.');
         header('Location: ' . $back);
         exit;
     }
 
-    $cycleSvc = new \Lms\CourseCycleService($d);
-    $unlockedNext = $cycleSvc->unlockNextTopicAfterTest($classId, $cycleId, $studentId, $topicId, $teacherId);
     lms_flash('success', 'Đã gửi yêu cầu test.' . ($unlockedNext ? ' Chuyên đề kế tiếp đã được mở khóa.' : ''));
     header('Location: ' . $back);
     exit;
@@ -541,12 +576,18 @@ $cards = $d->safeFetch(
     . '   where ses.class_id = c.id and ses.cycle_id = cc.id and ss.student_id = cs.student_id'
     . '     and ss.hw_graded_at is not null) as graded_count'
     . ' from db_lms_cycle_students cs'
-    . ' join db_lms_course_cycles cc on cc.id = cs.cycle_id and cc.status = \'active\''
+    . ' join db_lms_course_cycles cc on cc.id = cs.cycle_id and cc.status in (\'active\', \'completed\')'
     . ' join db_lms_classes c on c.id = cc.class_id and c.deleted_at is null'
     . ' join db_lms_subjects subj on subj.id = c.subject_id'
     . ' join db_lms_students s on s.user_id = cs.student_id'
     . ' where cc.teacher_id = ? and cs.status = \'active\''
     . '   and c.status = \'active\''
+    . '   and cc.id = ('
+    . '     select cc2.id from db_lms_course_cycles cc2'
+    . '     where cc2.class_id = c.id and cc2.status in (\'active\', \'completed\')'
+    . '     order by case when cc2.status = \'active\' then 0 else 1 end, cc2.cycle_no desc, cc2.id desc'
+    . '     limit 1'
+    . '   )'
     . ' order by s.full_name asc, c.name asc',
     array($today, $teacherId)
 );

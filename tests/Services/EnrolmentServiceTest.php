@@ -32,6 +32,8 @@ class EnrolmentServiceTest extends LmsTestCase
     private $student1;
     private $student2;
     private $studentQuit;
+    private $subjectMath;
+    private $subjectEnglish;
 
     protected function setUp(): void
     {

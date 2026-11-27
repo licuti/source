@@ -268,11 +268,10 @@ class UserService extends LmsService
         $alphabet = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         try {
             $bytes = random_bytes($length);
-        } catch (Exception $e) {
-            $bytes = '';
-            for ($i = 0; $i < $length; $i++) {
-                $bytes .= chr(mt_rand(0, 255));
-            }
+        } catch (\Throwable $e) {
+            // ERR-04: không hạ xuống mt_rand() (không an toàn mật mã) → fail rõ ràng.
+            error_log('[LMS auth] random_bytes failed: ' . $e->getMessage());
+            throw new \RuntimeException('Không thể sinh mật khẩu an toàn.');
         }
         $out = '';
         $max = strlen($alphabet) - 1;
@@ -282,46 +281,22 @@ class UserService extends LmsService
         return $out;
     }
 
-    // ===================== Enums dùng chung form ADM-01/ADM-02 =====================
+    // ===================== Enums dùng chung form ADM-01/ADM-02 (SSOT từ \LmsEnum) =====================
 
-    /** Trạng thái tài khoản (db_lms_users.status). */
-    const USER_STATUSES = array(
-        'active' => 'Hoạt động',
-        'locked' => 'Đã khoá',
-    );
+    /** Trạng thái tài khoản (db_lms_users.status) — SSOT từ \LmsEnum::USER_STATUSES. */
+    const USER_STATUSES = \LmsEnum::USER_STATUSES;
 
-    /** Trạng thái pipeline học viên (db_lms_students.status — SRS ADM-01). */
-    const STUDENT_STATUSES = array(
-        'pending_arrange' => 'Đang sắp xếp',
-        'waiting_fee'     => 'Chờ học phí',
-        'studying'        => 'Đang học',
-        'paused'          => 'Tạm nghỉ',
-        'quit'            => 'Nghỉ học',
-    );
+    /** Trạng thái pipeline học viên (db_lms_students.status) — SSOT từ \LmsEnum::STUDENT_STATUSES. */
+    const STUDENT_STATUSES = \LmsEnum::STUDENT_STATUSES;
 
-    const LEARNING_TYPES = array(
-        'offline' => 'Offline (tại trung tâm)',
-        'online'  => 'Online',
-    );
+    const LEARNING_TYPES = \LmsEnum::LEARNING_TYPES;
 
-    const GENDERS = array(
-        'male'   => 'Nam',
-        'female' => 'Nữ',
-        'other'  => 'Khác',
-    );
+    const GENDERS = \LmsEnum::GENDERS;
 
-    /** Trạng thái giáo viên (db_lms_teachers.status). */
-    const TEACHER_STATUSES = array(
-        'active' => 'Đang dạy',
-        'paused' => 'Tạm ngưng',
-        'quit'   => 'Đã nghỉ',
-    );
+    /** Trạng thái giáo viên (db_lms_teachers.status) — SSOT từ \LmsEnum::TEACHER_STATUSES. */
+    const TEACHER_STATUSES = \LmsEnum::TEACHER_STATUSES;
 
-    const TEACHER_RANKS = array(
-        'green'  => 'Xanh (ưu tiên cao nhất)',
-        'gold'   => 'Vàng',
-        'bronze' => 'Đỏ',
-    );
+    const TEACHER_RANKS = \LmsEnum::TEACHER_RANKS;
 
     /** Thứ trong tuần (giống db_lms_schedules.day_of_week: 2=Thứ 2 .. 8=Chủ nhật). */
     const WEEKDAYS = array(
@@ -631,9 +606,13 @@ class UserService extends LmsService
         $this->db->beginTransaction();
         try {
             if (!empty($userData)) {
-                $this->db->update('db_lms_users', $userData, 'id = ?', array($userId));
+                if (!$this->db->update('db_lms_users', $userData, 'id = ?', array($userId))) {
+                    throw new \RuntimeException('update db_lms_users failed');
+                }
             }
-            $this->db->update('db_lms_students', $studentData, 'user_id = ?', array($userId));
+            if (!$this->db->update('db_lms_students', $studentData, 'user_id = ?', array($userId))) {
+                throw new \RuntimeException('update db_lms_students failed');
+            }
             $this->db->commit();
         } catch (Exception $e) {
             $this->db->rollBack();
@@ -681,7 +660,7 @@ class UserService extends LmsService
         }
 
         $status = $this->trimIn($in, 'status', 'pending_arrange');
-        if (!isset(self::STUDENT_STATUSES[$status])) {
+        if (!\LmsEnum::isValid('student_statuses', $status)) {
             $this->addError('status', 'Trạng thái học viên không hợp lệ.');
         }
 
@@ -847,7 +826,7 @@ class UserService extends LmsService
             'phone'  => $phone !== '' ? $phone : null,
             'status' => $this->trimIn($in, 'user_status', isset($existing['status']) ? (string) $existing['status'] : 'active'),
         );
-        if (!isset(self::USER_STATUSES[$row['status']])) {
+        if (!\LmsEnum::isValid('user_statuses', $row['status'])) {
             $row['status'] = 'active';
         }
         $username = $this->trimIn($in, 'username');
@@ -906,7 +885,7 @@ class UserService extends LmsService
         }
 
         $status = isset($filters['status']) ? (string) $filters['status'] : '';
-        if ($status !== '' && isset(self::STUDENT_STATUSES[$status])) {
+        if ($status !== '' && \LmsEnum::isValid('student_statuses', $status)) {
             $where[] = 's.status = ?';
             $params[] = $status;
         }
@@ -1388,7 +1367,7 @@ class UserService extends LmsService
         }
 
         $status = $this->trimIn($in, 'status', 'active');
-        if (!isset(self::TEACHER_STATUSES[$status])) {
+        if (!\LmsEnum::isValid('teacher_statuses', $status)) {
             $this->addError('status', 'Trạng thái giáo viên không hợp lệ.');
         }
 
@@ -1553,7 +1532,7 @@ class UserService extends LmsService
         }
 
         $status = isset($filters['status']) ? (string) $filters['status'] : '';
-        if ($status !== '' && isset(self::TEACHER_STATUSES[$status])) {
+        if ($status !== '' && \LmsEnum::isValid('teacher_statuses', $status)) {
             $where[] = 't.status = ?';
             $params[] = $status;
         }
@@ -1687,7 +1666,7 @@ class UserService extends LmsService
     {
         $this->clearErrors();
         $status = (string) $status;
-        if (!isset(self::USER_STATUSES[$status])) {
+        if (!\LmsEnum::isValid('user_statuses', $status)) {
             $this->addError('system', 'Trạng thái không hợp lệ.');
             return false;
         }

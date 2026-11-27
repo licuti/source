@@ -326,6 +326,38 @@ class EnrolmentService extends LmsService
             array('class_id' => $classId, 'student_id' => $studentId)
         );
 
+        try {
+            $classInfo = $this->db->safeFetchOne(
+                'select c.name, c.class_code, c.teacher_id, s.full_name as student_name'
+                . ' from db_lms_classes c cross join db_lms_students s'
+                . ' where c.id = ? and s.user_id = ? limit 1',
+                array($classId, $studentId)
+            );
+            if (!empty($classInfo)) {
+                $className = (string) $classInfo['name'];
+                $classCode = (string) $classInfo['class_code'];
+                $studentName = (string) $classInfo['student_name'];
+                $this->notif->notify(
+                    $studentId,
+                    'class_enrolled',
+                    'Tham gia lớp học mới',
+                    'Bạn đã được xếp vào lớp học ' . $className . ' (' . $classCode . ').',
+                    function_exists('lms_url_to') ? lms_url_to('student', 'lms-khoa-hoc', 'lop', array('id' => $classId)) : 'lms/student/lms-khoa-hoc/lop?id=' . $classId
+                );
+                if (!empty($classInfo['teacher_id'])) {
+                    $this->notif->notify(
+                        (int) $classInfo['teacher_id'],
+                        'class_student_joined',
+                        'Học viên mới vào lớp',
+                        'Học viên ' . $studentName . ' đã được thêm vào lớp ' . $className . ' (' . $classCode . ').',
+                        function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-hoc-vien-cua-toi') : 'lms/teacher/lms-hoc-vien-cua-toi'
+                    );
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[LMS notif enrollStudent] ' . $e->getMessage());
+        }
+
         return true;
     }
 
@@ -426,6 +458,46 @@ class EnrolmentService extends LmsService
             array('to_class_id' => $toClassId)
         );
 
+        try {
+            $studentRow = $this->db->safeFetchOne('select full_name from db_lms_students where user_id = ? limit 1', array($studentId));
+            $fromClassRow = $this->db->safeFetchOne('select name, class_code, teacher_id from db_lms_classes where id = ? limit 1', array($fromClassId));
+            $toClassRow = $this->db->safeFetchOne('select name, class_code, teacher_id from db_lms_classes where id = ? limit 1', array($toClassId));
+            $studentName = !empty($studentRow['full_name']) ? (string) $studentRow['full_name'] : 'Học viên';
+            $fromName = !empty($fromClassRow['name']) ? (string) $fromClassRow['name'] : 'Lớp cũ';
+            $toName = !empty($toClassRow['name']) ? (string) $toClassRow['name'] : 'Lớp mới';
+
+            // Báo học viên
+            $this->notif->notify(
+                $studentId,
+                'class_enrolled',
+                'Chuyển lớp học',
+                'Bạn đã được chuyển từ lớp ' . $fromName . ' sang lớp ' . $toName . '.',
+                function_exists('lms_url_to') ? lms_url_to('student', 'lms-khoa-hoc', 'lop', array('id' => $toClassId)) : 'lms/student/lms-khoa-hoc/lop?id=' . $toClassId
+            );
+            // Báo GV lớp cũ
+            if (!empty($fromClassRow['teacher_id'])) {
+                $this->notif->notify(
+                    (int) $fromClassRow['teacher_id'],
+                    'class_student_left',
+                    'Học viên chuyển lớp',
+                    'Học viên ' . $studentName . ' đã được chuyển khỏi lớp ' . $fromName . '.',
+                    function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-hoc-vien-cua-toi') : 'lms/teacher/lms-hoc-vien-cua-toi'
+                );
+            }
+            // Báo GV lớp mới
+            if (!empty($toClassRow['teacher_id'])) {
+                $this->notif->notify(
+                    (int) $toClassRow['teacher_id'],
+                    'class_student_joined',
+                    'Học viên mới vào lớp',
+                    'Học viên ' . $studentName . ' đã chuyển vào lớp ' . $toName . '.',
+                    function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-hoc-vien-cua-toi') : 'lms/teacher/lms-hoc-vien-cua-toi'
+                );
+            }
+        } catch (\Throwable $e) {
+            error_log('[LMS notif transferStudent] ' . $e->getMessage());
+        }
+
         return true;
     }
 
@@ -482,6 +554,34 @@ class EnrolmentService extends LmsService
             array('class_id' => $classId, 'student_id' => $studentId),
             null
         );
+
+        try {
+            $classRow = $this->db->safeFetchOne('select name, class_code, teacher_id from db_lms_classes where id = ? limit 1', array($classId));
+            $studentRow = $this->db->safeFetchOne('select full_name from db_lms_students where user_id = ? limit 1', array($studentId));
+            $className = !empty($classRow['name']) ? (string) $classRow['name'] : 'Lớp học';
+            $studentName = !empty($studentRow['full_name']) ? (string) $studentRow['full_name'] : 'Học viên';
+
+            // Báo học viên
+            $this->notif->notify(
+                $studentId,
+                'class_student_left',
+                'Rời lớp học',
+                'Bạn đã được xoá khỏi danh sách lớp ' . $className . '.',
+                function_exists('lms_url_to') ? lms_url_to('student', 'lms-khoa-hoc') : 'lms/student/lms-khoa-hoc'
+            );
+            // Báo GV
+            if (!empty($classRow['teacher_id'])) {
+                $this->notif->notify(
+                    (int) $classRow['teacher_id'],
+                    'class_student_left',
+                    'Học viên rời lớp',
+                    'Học viên ' . $studentName . ' đã được xoá khỏi lớp ' . $className . '.',
+                    function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-hoc-vien-cua-toi') : 'lms/teacher/lms-hoc-vien-cua-toi'
+                );
+            }
+        } catch (\Throwable $e) {
+            error_log('[LMS notif removeStudentFromClass] ' . $e->getMessage());
+        }
 
         return true;
     }

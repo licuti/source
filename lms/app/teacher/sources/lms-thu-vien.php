@@ -65,6 +65,11 @@ function lms_library_teacher_download(\Lms\LibraryService $service, $teacherId, 
 
     $fileUrl = (string) $file['file_url'];
     if (preg_match('#^https?://#i', $fileUrl)) {
+        if (!\Lms\LibraryService::isAllowedExternalRedirectUrl($fileUrl)) {
+            lms_flash('error', 'Liên kết ngoài không nằm trong danh sách tên miền được phép.');
+            header('Location: ' . lms_url($alias));
+            exit;
+        }
         $service->incrementDownload($id);
         header('Location: ' . $fileUrl);
         exit;

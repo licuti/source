@@ -18,6 +18,25 @@ class CourseCycleService extends LmsService
         return empty($row) ? 0 : (int) $row['id'];
     }
 
+    /**
+     * Trả về chu kỳ hiện hành để GV/HV xem chi tiết (ưu tiên active mới nhất,
+     * fallback completed mới nhất khi chu kỳ vừa hoàn thành hết số buổi).
+     * Không trả về chu kỳ cancelled.
+     *
+     * @param int $classId
+     * @return int
+     */
+    public function resolveViewableCycleId($classId)
+    {
+        $row = $this->db->safeFetchOne(
+            'select id from db_lms_course_cycles'
+            . ' where class_id = ? and status in (?, ?)'
+            . ' order by case when status = ? then 0 else 1 end, cycle_no desc, id desc limit 1',
+            array((int) $classId, 'active', 'completed', 'active')
+        );
+        return empty($row) ? 0 : (int) $row['id'];
+    }
+
     public function getCycle($cycleId, $classId = 0)
     {
         $sql = 'select cc.*, c.class_code, c.name as class_name'
@@ -577,57 +596,98 @@ class CourseCycleService extends LmsService
         }
     }
 
-    /** Consume cycle session allowance once when sessions transition to finished. */
+    /**
+     * Consume cycle session allowance once when sessions transition to finished.
+     *
+     * @param array $sessionIds
+     * @return int|false Số buổi được trừ mới (>= 0), hoặc false nếu xảy ra lỗi write (đã rollback).
+     */
     public function recordFinishedSessions(array $sessionIds)
     {
         $sessionIds = array_values(array_unique(array_filter(array_map('intval', $sessionIds))));
         if ($sessionIds === array()) {
             return 0;
         }
-        $placeholders = implode(',', array_fill(0, count($sessionIds), '?'));
-        $this->db->safeExec(
-            'update db_lms_sessions s'
-            . ' join db_lms_classes c on c.id = s.class_id'
-            . ' left join db_lms_course_cycles cc on cc.id = s.cycle_id'
-            . ' left join db_lms_teachers t on t.user_id = s.teacher_id'
-            . ' set s.price_per_session = coalesce(s.price_per_session, cc.price_per_session, c.price_per_session),'
-            . '     s.teacher_percentage = coalesce(s.teacher_percentage, cc.teacher_percentage, c.teacher_percentage, t.service_fee_percentage)'
-            . ' where s.id in (' . $placeholders . ') and (s.price_per_session is null or s.teacher_percentage is null)',
-            $sessionIds
-        );
-        $sessions = $this->db->safeFetch(
-            'select id, cycle_id, class_id from db_lms_sessions where id in (' . $placeholders . ')'
-            . ' and cycle_id is not null and status = ?',
-            array_merge($sessionIds, array('finished'))
-        );
-        $decremented = 0;
-        foreach ($sessions as $session) {
-            $ok = $this->db->safeExec(
-                'insert ignore into db_lms_cycle_session_completions (session_id, cycle_id) values (?, ?)',
-                array((int) $session['id'], (int) $session['cycle_id'])
-            );
-            if ($ok && $this->db->affectedRows() === 1) {
-                $this->db->safeExec(
-                    'update db_lms_course_cycles set remaining_sessions = GREATEST(0, remaining_sessions - 1)'
-                    . ' where id = ?',
-                    array((int) $session['cycle_id'])
-                );
-                $this->db->safeExec(
-                    'update db_lms_course_cycles set status = ?, closed_at = COALESCE(closed_at, NOW())'
-                    . ' where id = ? and remaining_sessions = 0 and status = ?',
-                    array('completed', (int) $session['cycle_id'], 'active')
-                );
-                if (!empty($session['class_id'])) {
-                    $this->db->safeExec(
-                        'update db_lms_classes set remaining_sessions = GREATEST(0, remaining_sessions - 1)'
-                        . ' where id = ?',
-                        array((int) $session['class_id'])
-                    );
-                }
-                $decremented++;
-            }
+
+        $ownsTx = !$this->db->inTransaction();
+        if ($ownsTx) {
+            $this->db->beginTransaction();
         }
-        return $decremented;
+
+        try {
+            $placeholders = implode(',', array_fill(0, count($sessionIds), '?'));
+            $okSnap = $this->db->safeExec(
+                'update db_lms_sessions s'
+                . ' join db_lms_classes c on c.id = s.class_id'
+                . ' left join db_lms_course_cycles cc on cc.id = s.cycle_id'
+                . ' left join db_lms_teachers t on t.user_id = s.teacher_id'
+                . ' set s.price_per_session = coalesce(s.price_per_session, cc.price_per_session, c.price_per_session),'
+                . '     s.teacher_percentage = coalesce(s.teacher_percentage, cc.teacher_percentage, c.teacher_percentage, t.service_fee_percentage)'
+                . ' where s.id in (' . $placeholders . ') and (s.price_per_session is null or s.teacher_percentage is null)',
+                $sessionIds
+            );
+            if ($okSnap === false) {
+                throw new \RuntimeException('Không thể cập nhật snapshot học phí cho buổi học hoàn thành.');
+            }
+
+            $sessions = $this->db->safeFetch(
+                'select id, cycle_id, class_id from db_lms_sessions where id in (' . $placeholders . ')'
+                . ' and cycle_id is not null and status = ?',
+                array_merge($sessionIds, array('finished'))
+            );
+            $decremented = 0;
+            foreach ($sessions as $session) {
+                $okComp = $this->db->safeExec(
+                    'insert ignore into db_lms_cycle_session_completions (session_id, cycle_id) values (?, ?)',
+                    array((int) $session['id'], (int) $session['cycle_id'])
+                );
+                if ($okComp === false) {
+                    throw new \RuntimeException('Không thể ghi nhận hoàn thành buổi học vào chu kỳ.');
+                }
+                if ($this->db->affectedRows() === 1) {
+                    $okCycleRem = $this->db->safeExec(
+                        'update db_lms_course_cycles set remaining_sessions = GREATEST(0, remaining_sessions - 1)'
+                        . ' where id = ?',
+                        array((int) $session['cycle_id'])
+                    );
+                    if ($okCycleRem === false) {
+                        throw new \RuntimeException('Không thể trừ số buổi còn lại của chu kỳ.');
+                    }
+
+                    $okCycleClose = $this->db->safeExec(
+                        'update db_lms_course_cycles set status = ?, closed_at = COALESCE(closed_at, NOW())'
+                        . ' where id = ? and remaining_sessions = 0 and status = ?',
+                        array('completed', (int) $session['cycle_id'], 'active')
+                    );
+                    if ($okCycleClose === false) {
+                        throw new \RuntimeException('Không thể cập nhật trạng thái hoàn tất của chu kỳ.');
+                    }
+
+                    if (!empty($session['class_id'])) {
+                        $okClassRem = $this->db->safeExec(
+                            'update db_lms_classes set remaining_sessions = GREATEST(0, remaining_sessions - 1)'
+                            . ' where id = ?',
+                            array((int) $session['class_id'])
+                        );
+                        if ($okClassRem === false) {
+                            throw new \RuntimeException('Không thể trừ số buổi còn lại của lớp học.');
+                        }
+                    }
+                    $decremented++;
+                }
+            }
+
+            if ($ownsTx) {
+                $this->db->commit();
+            }
+            return $decremented;
+        } catch (\Throwable $e) {
+            if ($ownsTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('[LMS] recordFinishedSessions error: ' . $e->getMessage());
+            return false;
+        }
     }
 
     /**
@@ -692,18 +752,24 @@ class CourseCycleService extends LmsService
                 break;
             }
         }
-        if (!$currentUnlocked || $nextLocked === null) {
+        if (!$currentUnlocked) {
             return false;
+        }
+        if ($nextLocked === null) {
+            return true;
         }
 
         $this->db->beginTransaction();
         try {
-            $this->db->update('db_lms_cycle_student_topics', array(
+            $upOk = $this->db->update('db_lms_cycle_student_topics', array(
                 'status' => 'unlocked',
                 'unlocked_at' => $this->now(),
                 'unlocked_by' => $actorId,
                 'unlock_reason' => 'Test sent by teacher',
             ), 'cycle_id = ? and student_id = ? and topic_id = ?', array($cycleId, $studentId, $nextLocked));
+            if (!$upOk) {
+                throw new \RuntimeException('Failed to update cycle student topic status.');
+            }
             $this->audit('unlock_course_topic', 'cycle_student_topics', $nextLocked, null, array(
                 'student_id' => $studentId,
                 'cycle_id' => $cycleId,
@@ -711,6 +777,21 @@ class CourseCycleService extends LmsService
                 'reason' => 'test_sent',
             ), 'teacher');
             $this->db->commit();
+
+            try {
+                $topicRow = $this->db->safeFetchOne('select name from db_lms_topics where id = ? limit 1', array($nextLocked));
+                $topicTitle = !empty($topicRow['name']) ? (string) $topicRow['name'] : 'Chuyên đề mới';
+                $this->notif->notify(
+                    $studentId,
+                    'topic_unlocked',
+                    'Mở khóa chuyên đề mới',
+                    'Bạn đã được mở khóa chuyên đề: ' . $topicTitle . '.',
+                    function_exists('lms_url_to') ? lms_url_to('student', 'lms-khoa-hoc') : 'lms/student/lms-khoa-hoc'
+                );
+            } catch (\Throwable $e) {
+                error_log('[LMS notif unlockNextTopicAfterTest] ' . $e->getMessage());
+            }
+
             return true;
         } catch (\Exception $e) {
             $this->db->rollBack();
@@ -805,6 +886,21 @@ class CourseCycleService extends LmsService
             $this->audit('unlock_course_topic', 'cycle_student_topics', (int) $next['topic_id'], $before,
                 array('student_id' => $studentId, 'cycle_id' => $cycleId, 'status' => 'unlocked'), 'teacher');
             $this->db->commit();
+
+            try {
+                $topicRow = $this->db->safeFetchOne('select name from db_lms_topics where id = ? limit 1', array((int) $next['topic_id']));
+                $topicTitle = !empty($topicRow['name']) ? (string) $topicRow['name'] : 'Chuyên đề mới';
+                $this->notif->notify(
+                    $studentId,
+                    'topic_unlocked',
+                    'Mở khóa chuyên đề mới',
+                    'Bạn đã được mở khóa chuyên đề: ' . $topicTitle . '.',
+                    function_exists('lms_url_to') ? lms_url_to('student', 'lms-khoa-hoc') : 'lms/student/lms-khoa-hoc'
+                );
+            } catch (\Throwable $e) {
+                error_log('[LMS notif teacherUnlockNextTopic] ' . $e->getMessage());
+            }
+
             return true;
         } catch (\Exception $e) {
             $this->db->rollBack();
@@ -841,7 +937,7 @@ class CourseCycleService extends LmsService
             return array();
         }
 
-        $cycleId = $this->resolveActiveCycleId($classId);
+        $cycleId = $this->resolveViewableCycleId($classId);
         $cycle = $cycleId > 0 ? $this->getCycle($cycleId, $classId) : array();
         $today = date('Y-m-d');
 
@@ -930,6 +1026,29 @@ class CourseCycleService extends LmsService
             return false;
         }
 
+        // BOLA check: học viên phải thuộc lớp hoặc cycle (SEC-02)
+        $classId = (int) $test['class_id'];
+        $cycleId = !empty($test['cycle_id']) ? (int) $test['cycle_id'] : 0;
+        $isEnrolled = false;
+        if ($cycleId > 0) {
+            $inCycle = $this->db->safeFetchOne(
+                'select id from db_lms_cycle_students where cycle_id = ? and student_id = ? and status = ? limit 1',
+                array($cycleId, $studentId, 'active')
+            );
+            $isEnrolled = !empty($inCycle);
+        }
+        if (!$isEnrolled) {
+            $inClass = $this->db->safeFetchOne(
+                'select id from db_lms_class_students where class_id = ? and student_id = ? and status = ? limit 1',
+                array($classId, $studentId, 'active')
+            );
+            $isEnrolled = !empty($inClass);
+        }
+        if (!$isEnrolled) {
+            $this->addError('system', 'Học viên không thuộc lớp hoặc chu kỳ này.');
+            return false;
+        }
+
         $sub = $this->db->safeFetchOne(
             'select * from db_lms_test_submissions where test_id = ? and student_id = ? limit 1',
             array($testId, $studentId)
@@ -999,26 +1118,34 @@ class CourseCycleService extends LmsService
             }
         }
 
+        if (empty($sub)) {
+            $this->addError('submission', 'Học viên chưa nộp bài test, không thể chấm điểm.');
+            return false;
+        }
+
         $now = date('Y-m-d H:i:s');
-        if (!empty($sub)) {
-            $ok = $this->db->update('db_lms_test_submissions', array(
-                'score_x' => $scoreX,
-                'score_y_percent' => $scoreY,
-                'graded_at' => null,
-                'teacher_feedback_files' => json_encode($feedbackFiles, JSON_UNESCAPED_UNICODE),
-            ), 'id = ?', array((int) $sub['id']));
-        } else {
-            $ok = $this->db->insert('db_lms_test_submissions', array(
-                'test_id' => $testId,
-                'student_id' => $studentId,
-                'submission_files' => json_encode(array()),
-                'submission_status' => 'submitted_on_time',
-                'submitted_at' => $now,
-                'score_x' => $scoreX,
-                'score_y_percent' => $scoreY,
-                'graded_at' => null,
-                'teacher_feedback_files' => json_encode($feedbackFiles, JSON_UNESCAPED_UNICODE),
-            ));
+        $ok = $this->db->update('db_lms_test_submissions', array(
+            'score_x' => $scoreX,
+            'score_y_percent' => $scoreY,
+            'submission_status' => 'graded',
+            'graded_at' => $now,
+            'teacher_feedback_files' => json_encode($feedbackFiles, JSON_UNESCAPED_UNICODE),
+        ), 'id = ?', array((int) $sub['id']));
+
+        if ($ok) {
+            try {
+                $testRow = $this->db->safeFetchOne('select title from db_lms_tests where id = ? limit 1', array($testId));
+                $testTitle = !empty($testRow['title']) ? (string) $testRow['title'] : 'Bài kiểm tra';
+                $this->notif->notify(
+                    $studentId,
+                    'test_graded',
+                    'Kết quả bài kiểm tra',
+                    'Giáo viên đã chấm bài ' . $testTitle . '. Điểm số: ' . $scoreX . '/' . $maxScore . ' (' . $scoreY . '%).',
+                    function_exists('lms_url_to') ? lms_url_to('student', 'lms-khoa-hoc') : 'lms/student/lms-khoa-hoc'
+                );
+            } catch (\Throwable $e) {
+                error_log('[LMS notif gradeTestSubmission] ' . $e->getMessage());
+            }
         }
 
         return (bool) $ok;
@@ -1029,7 +1156,7 @@ class CourseCycleService extends LmsService
         $classId = (int) $classId;
         $studentId = (int) $studentId;
         $actorId = (int) $actorId;
-        $cycleId = (int) $cycleId > 0 ? (int) $cycleId : $this->resolveActiveCycleId($classId);
+        $cycleId = (int) $cycleId > 0 ? (int) $cycleId : $this->resolveViewableCycleId($classId);
         $class = $this->db->safeFetchOne(
             'select c.id, c.name, c.class_code, c.subject_id, cc.teacher_id, cc.cycle_no, sub.name as subject_name,'
             . ' t.full_name as teacher_name from db_lms_classes c'
@@ -1146,7 +1273,102 @@ class CourseCycleService extends LmsService
             . ' from db_lms_cycle_schedules where cycle_id = ? and (effective_to is null or effective_to >= ?) order by day_of_week, start_time, id',
             array($cycleId, date('Y-m-d'))
         );
-        return array('class' => $class, 'student' => $student, 'cycle' => $cycle, 'topics' => $topics, 'tests' => $tests, 'sessions' => $sessions, 'schedules' => $schedules);
+
+        // ViewModel builder cho trang chi tiết học viên 1-1 (BASE-ARCH-01)
+        $testsByTopic = array();
+        $topicTests = array();
+        foreach ($tests as $test) {
+            $tId = (int) $test['topic_id'];
+            $tType = (string) $test['test_type'];
+            if ($tType !== 'test' && $tType !== 'minitest') {
+                continue;
+            }
+            $topicTests[$tId][] = $test;
+            if (!isset($testsByTopic[$tId][$tType])
+                || strcmp((string) $test['deadline'], (string) $testsByTopic[$tId][$tType]['deadline']) >= 0) {
+                $testsByTopic[$tId][$tType] = $test;
+            }
+        }
+
+        $topicGroups = array();
+        $topicNameMap = array();
+        foreach ($topics as $topicRow) {
+            $groupName = isset($topicRow['subject_name']) && trim((string) $topicRow['subject_name']) !== ''
+                ? (string) $topicRow['subject_name']
+                : 'Khác';
+            $topicGroups[$groupName][] = $topicRow;
+            $topicNameMap[(int) $topicRow['topic_id']] = (string) $topicRow['name'];
+        }
+
+        // Buổi học hiển thị: tuần hiện tại + các buổi sắp tới (tối đa 3); fallback 3 buổi gần nhất
+        $today = date('Y-m-d');
+        $weekMonday = date('Y-m-d', strtotime('monday this week'));
+        $weekSunday = date('Y-m-d', strtotime($weekMonday . ' +6 days'));
+        $visibleSessions = array();
+        foreach ($sessions as $session) {
+            if ((string) $session['status'] === 'cancelled') {
+                continue;
+            }
+            $date = (string) $session['session_date'];
+            if (strcmp($date, $weekMonday) >= 0 && strcmp($date, $weekSunday) <= 0) {
+                $visibleSessions[] = $session;
+            }
+        }
+        if (count($visibleSessions) < 3) {
+            $seen = array();
+            foreach ($visibleSessions as $session) {
+                $seen[(int) $session['id']] = true;
+            }
+            foreach ($sessions as $session) {
+                if ((string) $session['status'] === 'cancelled') {
+                    continue;
+                }
+                if (strcmp((string) $session['session_date'], $today) < 0) {
+                    continue;
+                }
+                if (isset($seen[(int) $session['id']])) {
+                    continue;
+                }
+                $visibleSessions[] = $session;
+                $seen[(int) $session['id']] = true;
+                if (count($visibleSessions) >= 3) {
+                    break;
+                }
+            }
+        }
+        if ($visibleSessions === array() && $sessions !== array()) {
+            $nonCancelled = array();
+            foreach ($sessions as $session) {
+                if ((string) $session['status'] !== 'cancelled') {
+                    $nonCancelled[] = $session;
+                }
+            }
+            $visibleSessions = $nonCancelled !== array()
+                ? array_slice($nonCancelled, -3)
+                : array_slice($sessions, -3);
+        }
+        usort($visibleSessions, function ($a, $b) {
+            $cmp = strcmp((string) $a['session_date'], (string) $b['session_date']);
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+            return strcmp((string) $a['start_time'], (string) $b['start_time']);
+        });
+
+        return array(
+            'class'            => $class,
+            'student'          => $student,
+            'cycle'            => $cycle,
+            'topics'           => $topics,
+            'tests'            => $tests,
+            'sessions'         => $sessions,
+            'schedules'        => $schedules,
+            'tests_by_topic'   => $testsByTopic,
+            'topic_tests'      => $topicTests,
+            'topic_groups'     => $topicGroups,
+            'topic_name_map'   => $topicNameMap,
+            'visible_sessions' => $visibleSessions,
+        );
     }
 
     private function cycleSnapshot(array $class, $cycleNo)
@@ -1188,7 +1410,7 @@ class CourseCycleService extends LmsService
         );
     }
 
-    private function copyCycleRelations($cycleId, $classId, array $overrides = array())
+    protected function copyCycleRelations($cycleId, $classId, array $overrides = array())
     {
         $studentIds = !empty($overrides['student_ids']) && is_array($overrides['student_ids'])
             ? array_map('intval', $overrides['student_ids'])
@@ -1270,30 +1492,153 @@ class CourseCycleService extends LmsService
             'select student_id from db_lms_cycle_students where cycle_id = ? and status = ?',
             array((int) $cycleId, 'active')
         );
-        if (empty($first)) {
+        if (empty($first) || empty($students)) {
             return;
         }
+        $otherTopics = $this->db->safeFetch(
+            'select topic_id from db_lms_cycle_topics where cycle_id = ? and topic_id <> ? order by order_index, id',
+            array((int) $cycleId, (int) $first['topic_id'])
+        );
+        $now = $this->now();
+
+        $rowsToInsert = array();
         foreach ($students as $student) {
-            $this->db->insert('db_lms_cycle_student_topics', array(
+            $stId = (int) $student['student_id'];
+            $rowsToInsert[] = array(
                 'cycle_id' => (int) $cycleId,
-                'student_id' => (int) $student['student_id'],
+                'student_id' => $stId,
                 'topic_id' => (int) $first['topic_id'],
                 'status' => 'unlocked',
-                'unlocked_at' => $this->now(),
+                'unlocked_at' => $now,
                 'unlock_reason' => 'initial enrollment',
-            ));
-            $topics = $this->db->safeFetch(
-                'select topic_id from db_lms_cycle_topics where cycle_id = ? and topic_id <> ?',
-                array((int) $cycleId, (int) $first['topic_id'])
             );
-            foreach ($topics as $topic) {
-                $this->db->insert('db_lms_cycle_student_topics', array(
+            foreach ($otherTopics as $topic) {
+                $rowsToInsert[] = array(
                     'cycle_id' => (int) $cycleId,
-                    'student_id' => (int) $student['student_id'],
+                    'student_id' => $stId,
                     'topic_id' => (int) $topic['topic_id'],
                     'status' => 'locked',
-                ));
+                    'unlocked_at' => null,
+                    'unlock_reason' => null,
+                );
             }
+        }
+
+        if (empty($rowsToInsert)) {
+            return;
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $placeholders = array();
+            $params = array();
+            foreach ($rowsToInsert as $r) {
+                $placeholders[] = '(?, ?, ?, ?, ?, ?)';
+                $params[] = $r['cycle_id'];
+                $params[] = $r['student_id'];
+                $params[] = $r['topic_id'];
+                $params[] = $r['status'];
+                $params[] = $r['unlocked_at'];
+                $params[] = $r['unlock_reason'];
+            }
+            $sql = 'insert ignore into db_lms_cycle_student_topics (cycle_id, student_id, topic_id, status, unlocked_at, unlock_reason) values '
+                . implode(', ', $placeholders);
+            $res = $this->db->safeExec($sql, $params);
+            if ($res === false) {
+                throw new \RuntimeException('Failed to batch insert cycle student topics.');
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            error_log('[LMS seedFirstTopicUnlocks error] ' . $e->getMessage());
+            throw $e;
+        }
+    }
+
+    /**
+     * Đồng bộ số buổi (total_sessions cho cycles và remaining_sessions cho classes)
+     * sau các thao tác xoá hoặc cập nhật hàng loạt buổi học (BASE-PERF-04).
+     * Tự động quản lý transaction độc lập và fail-closed nếu có lỗi write.
+     *
+     * @param array $cycleIds
+     * @param array $classIds
+     * @return bool
+     */
+    public function syncTotalAndRemainingSessions(array $cycleIds, array $classIds)
+    {
+        $cycleIds = array_values(array_unique(array_filter(array_map('intval', $cycleIds))));
+        $classIds = array_values(array_unique(array_filter(array_map('intval', $classIds))));
+
+        if (empty($cycleIds) && empty($classIds)) {
+            return true;
+        }
+
+        $ownsTx = false;
+        if (!$this->db->inTransaction()) {
+            $this->db->beginTransaction();
+            $ownsTx = true;
+        }
+
+        try {
+            if (!empty($cycleIds)) {
+                $cycIn = implode(',', array_fill(0, count($cycleIds), '?'));
+                $counts = $this->db->safeFetch(
+                    "SELECT cycle_id, count(*) as c FROM db_lms_sessions WHERE cycle_id IN ({$cycIn}) GROUP BY cycle_id",
+                    $cycleIds
+                );
+                $upcomingCycleCounts = $this->db->safeFetch(
+                    "SELECT cycle_id, count(*) as c FROM db_lms_sessions WHERE cycle_id IN ({$cycIn}) AND status = 'upcoming' GROUP BY cycle_id",
+                    $cycleIds
+                );
+                $countMap = array();
+                foreach ($counts as $cr) {
+                    $countMap[(int) $cr['cycle_id']] = (int) $cr['c'];
+                }
+                $upcomingCycleMap = array();
+                foreach ($upcomingCycleCounts as $ucr) {
+                    $upcomingCycleMap[(int) $ucr['cycle_id']] = (int) $ucr['c'];
+                }
+                foreach ($cycleIds as $cycId) {
+                    $c = isset($countMap[$cycId]) ? $countMap[$cycId] : 0;
+                    $rem = isset($upcomingCycleMap[$cycId]) ? $upcomingCycleMap[$cycId] : 0;
+                    $res = $this->db->safeExec('UPDATE db_lms_course_cycles SET total_sessions = ?, remaining_sessions = ? WHERE id = ?', array($c, $rem, $cycId));
+                    if ($res === false) {
+                        throw new \RuntimeException('Failed to update total_sessions and remaining_sessions for cycle ID: ' . $cycId);
+                    }
+                }
+            }
+
+            if (!empty($classIds)) {
+                $clsIn = implode(',', array_fill(0, count($classIds), '?'));
+                $upcomingCounts = $this->db->safeFetch(
+                    "SELECT class_id, count(*) as c FROM db_lms_sessions WHERE class_id IN ({$clsIn}) AND status = 'upcoming' GROUP BY class_id",
+                    $classIds
+                );
+                $clsMap = array();
+                foreach ($upcomingCounts as $uc) {
+                    $clsMap[(int) $uc['class_id']] = (int) $uc['c'];
+                }
+                foreach ($classIds as $cid) {
+                    $c = isset($clsMap[$cid]) ? $clsMap[$cid] : 0;
+                    $res = $this->db->safeExec('UPDATE db_lms_classes SET remaining_sessions = ? WHERE id = ?', array($c, $cid));
+                    if ($res === false) {
+                        throw new \RuntimeException('Failed to update remaining_sessions for class ID: ' . $cid);
+                    }
+                }
+            }
+
+            if ($ownsTx) {
+                $this->db->commit();
+            }
+            return true;
+        } catch (\Throwable $e) {
+            if ($ownsTx) {
+                $this->db->rollBack();
+            }
+            error_log('[LMS] syncTotalAndRemainingSessions error: ' . $e->getMessage());
+            throw $e;
         }
     }
 }

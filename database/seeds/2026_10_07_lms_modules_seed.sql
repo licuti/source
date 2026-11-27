@@ -52,7 +52,10 @@ INSERT INTO `db_lms_modules` (`parent`, `name`, `alias`, `portal`, `icon`, `so_t
 INSERT INTO `db_lms_modules` (`parent`, `name`, `alias`, `portal`, `icon`, `so_thu_tu`, `hien_thi`) VALUES
 (0, 'Thông báo', 'lms-thong-bao', 'admin',   'fa-solid fa-bell', 99, 0),
 (0, 'Thông báo', 'lms-thong-bao', 'teacher', 'fa-solid fa-bell', 99, 0),
-(0, 'Thông báo', 'lms-thong-bao', 'student', 'fa-solid fa-bell', 99, 0);
+(0, 'Thông báo', 'lms-thong-bao', 'student', 'fa-solid fa-bell', 99, 0),
+(0, 'Trò chuyện', 'lms-chat',     'admin',   'fa-solid fa-comments', 99, 0),
+(0, 'Trò chuyện', 'lms-chat',     'teacher', 'fa-solid fa-comments', 99, 0),
+(0, 'Trò chuyện', 'lms-chat',     'student', 'fa-solid fa-comments', 99, 0);
 
 -- ===================== Module: nhật ký hệ thống (audit log viewer, N3#11) =====================
 -- Chỉ admin, hiện trên sidebar (hien_thi = 1, read-only). Migration
@@ -78,6 +81,9 @@ SELECT m.id, 'teacher', 1, 1, 0 FROM `db_lms_modules` m WHERE m.portal = 'teache
 INSERT INTO `db_lms_role_permissions` (`id_module`, `role`, `can_view`, `can_edit`, `can_delete`)
 SELECT m.id, 'student', 1, 0, 0 FROM `db_lms_modules` m WHERE m.portal = 'student' and m.hien_thi = 1;
 
--- Module ẩn lms-thong-bao: 3 role đều được xem (trang + endpoint AJAX chuông header).
+-- Module ẩn lms-thong-bao & lms-chat: 3 role đều được xem.
 INSERT INTO `db_lms_role_permissions` (`id_module`, `role`, `can_view`, `can_edit`, `can_delete`)
 SELECT m.id, m.portal, 1, 0, 0 FROM `db_lms_modules` m WHERE m.alias = 'lms-thong-bao';
+
+INSERT INTO `db_lms_role_permissions` (`id_module`, `role`, `can_view`, `can_edit`, `can_delete`)
+SELECT m.id, m.portal, 1, 1, 0 FROM `db_lms_modules` m WHERE m.alias = 'lms-chat';

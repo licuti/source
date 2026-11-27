@@ -148,6 +148,9 @@
             $('.lms-dropdown.open').removeClass('open');
             if (!wasOpen) {
                 $dd.addClass('open');
+                $dd.trigger('lms:dropdown:opened');
+            } else {
+                $dd.trigger('lms:dropdown:closed');
             }
         });
     };
@@ -203,10 +206,18 @@
             target.addEventListener('show.bs.collapse', function () {
                 arrow.classList.remove('fa-chevron-down');
                 arrow.classList.add('fa-chevron-up');
+                var card = toggle.closest('.lms-session-card-v2');
+                if (card) {
+                    card.classList.remove('is-collapsed');
+                }
             });
             target.addEventListener('hide.bs.collapse', function () {
                 arrow.classList.remove('fa-chevron-up');
                 arrow.classList.add('fa-chevron-down');
+                var card = toggle.closest('.lms-session-card-v2');
+                if (card) {
+                    card.classList.add('is-collapsed');
+                }
             });
         });
     };
@@ -236,7 +247,12 @@
             var list = field.querySelector('[data-upload-list]');
             var addBtn = field.querySelector('[data-upload-add]');
             var errorBox = field.querySelector('[data-upload-error]');
-            var maxFiles = parseInt(field.getAttribute('data-max-files'), 10) || 5;
+            var maxFilesAttr = field.getAttribute('data-max-files');
+            var maxFiles = maxFilesAttr !== null && maxFilesAttr !== '' ? parseInt(maxFilesAttr, 10) : 50;
+            if (isNaN(maxFiles)) {
+                maxFiles = 50;
+            }
+            var maxTotal = parseInt(field.getAttribute('data-max-total'), 10) || 0;
             var maxSize = parseInt(field.getAttribute('data-max-size'), 10) || 0;
             var required = field.getAttribute('data-upload-required') === '1';
             var accept = (input.getAttribute('accept') || '').toLowerCase();
@@ -247,6 +263,8 @@
             });
             var selected = [];
             var transfer = typeof DataTransfer !== 'undefined' ? new DataTransfer() : null;
+            var existingChips = field.querySelectorAll('.lms-file-chip.is-removable');
+            var existingCountEl = field.querySelector('[data-existing-count]');
 
             var showError = function (message) {
                 if (!errorBox) {
@@ -295,7 +313,13 @@
                 if (['jpg', 'jpeg', 'png', 'gif', 'webp'].indexOf(ext) !== -1) {
                     return 'fa-solid fa-file-image text-info';
                 }
-                if (ext === 'zip') {
+                if (['mp3', 'wav', 'm4a'].indexOf(ext) !== -1) {
+                    return 'fa-solid fa-file-audio text-warning';
+                }
+                if (ext === 'mp4') {
+                    return 'fa-solid fa-file-video text-danger';
+                }
+                if (['zip', 'rar', '7z'].indexOf(ext) !== -1) {
                     return 'fa-solid fa-file-zipper text-secondary';
                 }
                 return 'fa-solid fa-file text-secondary';
@@ -355,7 +379,7 @@
 
                 list.hidden = selected.length === 0;
                 if (trigger) {
-                    trigger.hidden = selected.length > 0;
+                    trigger.hidden = selected.length > 0 || (maxTotal > 0 && maxFiles <= 0);
                 }
                 if (addBtn) {
                     addBtn.hidden = selected.length === 0 || selected.length >= maxFiles;
@@ -432,19 +456,75 @@
                 });
             }
 
-            if (required) {
-                var form = field.closest('form');
-                if (form) {
-                    form.addEventListener('submit', function (event) {
-                        if (selected.length === 0) {
-                            event.preventDefault();
-                            showError('Vui lòng chọn ít nhất 1 tệp.');
-                            if (trigger && !trigger.hidden) {
-                                trigger.focus();
-                            }
-                        }
-                    });
+            var updateLimits = function () {
+                if (maxTotal > 0) {
+                    var activeCount = field.querySelectorAll('.lms-file-chip.is-removable:not(.is-deleted)').length;
+                    maxFiles = Math.max(0, maxTotal - activeCount);
+                    field.setAttribute('data-max-files', String(maxFiles));
+                    if (existingCountEl) {
+                        existingCountEl.textContent = String(activeCount);
+                    }
+                    var hintEl = field.querySelector('.lms-upload-trigger-hint');
+                    if (hintEl) {
+                        hintEl.textContent = 'Kéo thả hoặc chọn tối đa ' + maxFiles + ' tệp · ≤ ' + Math.round(maxSize / 1048576) + 'MB/tệp';
+                    }
                 }
+                render();
+            };
+
+            Array.prototype.forEach.call(existingChips, function (chip) {
+                var btn = chip.querySelector('[data-remove-existing-btn]');
+                var inputHidden = chip.querySelector('[data-remove-existing-input]');
+                if (!btn || !inputHidden) {
+                    return;
+                }
+                btn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    var isDel = chip.classList.contains('is-deleted');
+                    if (isDel) {
+                        chip.classList.remove('is-deleted');
+                        inputHidden.disabled = true;
+                        btn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+                        btn.title = 'Bỏ tệp này';
+                    } else {
+                        chip.classList.add('is-deleted');
+                        inputHidden.disabled = false;
+                        btn.innerHTML = '<i class="fa-solid fa-rotate-left"></i>';
+                        btn.title = 'Hoàn tác';
+                    }
+                    updateLimits();
+                });
+            });
+
+            if (maxTotal > 0 && maxFiles <= 0 && trigger) {
+                trigger.hidden = true;
+            }
+
+            var form = field.closest('form');
+            if (form) {
+                form.addEventListener('submit', function (event) {
+                    if (required && selected.length === 0) {
+                        event.preventDefault();
+                        showError('Vui lòng chọn ít nhất 1 tệp.');
+                        if (trigger && !trigger.hidden) {
+                            trigger.focus();
+                        }
+                        return;
+                    }
+                    if (maxTotal > 0) {
+                        var activeCount = field.querySelectorAll('.lms-file-chip.is-removable:not(.is-deleted)').length;
+                        if (activeCount + selected.length === 0) {
+                            event.preventDefault();
+                            showError('Vui lòng giữ lại hoặc chọn ít nhất 1 tệp.');
+                            return;
+                        }
+                        if (activeCount + selected.length > maxTotal) {
+                            event.preventDefault();
+                            showError('Tổng số tệp đính kèm không được vượt quá ' + maxTotal + '.');
+                            return;
+                        }
+                    }
+                });
             }
         });
     };
@@ -572,9 +652,49 @@
         LMS.refreshPinnedColumns = refresh;
     };
 
+    // ===================== Link hành động ghi dữ liệu → POST + CSRF =====================
+    // <a href=".../xoa?id=5" data-lms-post> được gửi bằng POST (query → hidden field) kèm csrf_token.
+    // Chạy ở cấp document nên các handler confirm gắn trực tiếp trên link (preventDefault) đã chạy trước.
+
+    LMS.initPostLinks = function () {
+        $(document).on('click', 'a[data-lms-post]', function (e) {
+            if (e.isDefaultPrevented()) {
+                return;
+            }
+            e.preventDefault();
+            var link = this;
+            if (link.getAttribute('data-lms-posting') === '1') {
+                return;
+            }
+            link.setAttribute('data-lms-posting', '1');
+
+            var url = new URL(link.getAttribute('href'), window.location.href);
+            var form = document.createElement('form');
+            form.method = 'post';
+            form.action = url.origin + url.pathname;
+            form.style.display = 'none';
+
+            var addField = function (name, value) {
+                var input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = value;
+                form.appendChild(input);
+            };
+            url.searchParams.forEach(function (value, key) {
+                addField(key, value);
+            });
+            addField('csrf_token', LMS.csrfToken());
+
+            document.body.appendChild(form);
+            form.submit();
+        });
+    };
+
     // ===================== Khởi tạo =====================
 
     $(function () {
+        LMS.initPostLinks();
         LMS.renderFlash();
         LMS.initSidebar();
         LMS.initAlertBanner();

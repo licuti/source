@@ -24,8 +24,11 @@ $isXls      = !$isInternal && !$isLink && !$isPdf && ($fileType === 'xls' || pre
 $isDoc      = !$isInternal && !$isLink && !$isPdf && !$isXls && ($fileType === 'doc' || $fileType === 'exam' || strpos($rawTitle, '[Test]') === 0);
 ?>
 <?php if ($isInternal): ?>
-    <!-- [Nội bộ]: Thẻ trắng trơn không có icon (chuẩn mockup) -->
-    <div class="w-100 h-100"></div>
+    <!-- [Nội bộ]: Biểu tượng tài liệu lưu hành nội bộ -->
+    <div class="d-flex flex-column align-items-center justify-content-center text-muted" style="height: 94px;">
+        <i class="fa-solid fa-file-shield text-secondary mb-1" style="font-size: 3rem;" aria-hidden="true"></i>
+        <span class="badge bg-light text-secondary border fw-semibold" style="font-size: 0.65rem; letter-spacing: 0.5px;">NỘI BỘ</span>
+    </div>
 
 <?php elseif ($isLink): ?>
     <!-- [Sách] / Link: Icon dây xích đen đan chéo góc 45 độ -->

@@ -49,17 +49,149 @@ if (!function_exists('lms_asset_url')) {
     }
 }
 
+if (!function_exists('lms_file_secret_key')) {
+    /**
+     * Khóa bí mật HMAC cho URL tải tệp riêng tư (SEC-06, FILE-SEC-01).
+     *
+     * @return string
+     * @throws RuntimeException nếu thiếu cấu hình secret (fail-closed, chống giả mạo chữ ký)
+     */
+    function lms_file_secret_key()
+    {
+        static $key = null;
+        if ($key === null) {
+            $secret = '';
+            if (defined('_LMS_FILE_SECRET') && _LMS_FILE_SECRET !== '') {
+                $secret = (string) _LMS_FILE_SECRET;
+            } elseif (getenv('LMS_FILE_SECRET') !== false && getenv('LMS_FILE_SECRET') !== '') {
+                $secret = (string) getenv('LMS_FILE_SECRET');
+            } elseif (function_exists('env_load')) {
+                $envRoot = defined('_LMS_ROOT') ? _LMS_ROOT : dirname(__DIR__, 2);
+                $envFile = $envRoot . DIRECTORY_SEPARATOR . '.env';
+                if (is_file($envFile)) {
+                    $env = env_load($envFile);
+                    if (!empty($env['LMS_FILE_SECRET'])) {
+                        $secret = (string) $env['LMS_FILE_SECRET'];
+                    }
+                }
+            }
+            if ($secret === '' || !preg_match('/^[0-9a-fA-F]{64}$/', $secret)) {
+                // FILE-SEC-01: Bắt buộc chuẩn 256-bit key (đúng 64 ký tự hex); fail-closed
+                throw new \RuntimeException('LMS File HMAC secret must be a 64-character hex string (256-bit key) (FILE-SEC-01).');
+            }
+            $key = $secret;
+        }
+        return $key;
+    }
+}
+
+if (!function_exists('lms_sign_file_path')) {
+    /**
+     * Ký chữ ký HMAC kèm thời gian hết hạn cho một tệp và một người dùng cụ thể.
+     *
+     * @param string $relativePath
+     * @param int    $userId
+     * @param int    $ttl thời gian sống (mặc định 24 giờ)
+     * @return string <expires>.<hmac>
+     */
+    function lms_sign_file_path($relativePath, $userId, $ttl = 86400)
+    {
+        $relativePath = preg_replace('#^(public/)?uploads/#i', '', ltrim((string) $relativePath, '/'));
+        $userId  = (int) $userId;
+        $expires = time() + (int) $ttl;
+        $key     = lms_file_secret_key();
+        $hash    = hash_hmac('sha256', $userId . '|' . $relativePath . '|' . $expires, $key);
+        return $expires . '.' . $hash;
+    }
+}
+
+if (!function_exists('lms_verify_file_signature')) {
+    /**
+     * Xác thực chữ ký HMAC của tệp.
+     *
+     * @param string $relativePath
+     * @param int    $userId
+     * @param string $signature
+     * @return bool
+     */
+    function lms_verify_file_signature($relativePath, $userId, $signature)
+    {
+        $relativePath = preg_replace('#^(public/)?uploads/#i', '', ltrim((string) $relativePath, '/'));
+        $userId    = (int) $userId;
+        $signature = (string) $signature;
+        if (strpos($signature, '.') === false) {
+            return false;
+        }
+        list($expiresStr, $hash) = explode('.', $signature, 2);
+        $expires = (int) $expiresStr;
+        if ($expires < time()) {
+            return false; // Đã hết hạn
+        }
+        $key      = lms_file_secret_key();
+        $expected = hash_hmac('sha256', $userId . '|' . $relativePath . '|' . $expires, $key);
+        return hash_equals($expected, $hash);
+    }
+}
+
+if (!function_exists('lms_file_url')) {
+    /**
+     * Sinh URL truy cập/tải tệp qua controller bảo vệ (SEC-06).
+     *
+     * @param string $relative
+     * @param bool   $download Ép tải xuống thay vì xem trực tiếp (inline)
+     * @return string
+     */
+    function lms_file_url($relative, $download = false)
+    {
+        $relative = trim((string) $relative);
+        if ($relative === '') {
+            return '';
+        }
+        if (preg_match('#^https?://#i', $relative)) {
+            return $relative;
+        }
+        $clean = preg_replace('#^(public/)?uploads/#i', '', ltrim($relative, '/'));
+        $url = lms_base_url() . '/file.php?f=' . rawurlencode($clean);
+        if ($download) {
+            $url .= '&download=1';
+        }
+
+        $cur = function_exists('lms_current_user') ? lms_current_user() : null;
+        $uid = is_array($cur) && !empty($cur['id']) ? (int) $cur['id'] : 0;
+        if ($uid > 0) {
+            $url .= '&s=' . lms_sign_file_path($clean, $uid);
+        }
+
+        return $url;
+    }
+}
+
 if (!function_exists('lms_upload_url')) {
     /**
      * URL file upload trong lms/public/uploads/.
+     * Tự động điều hướng tệp riêng tư qua controller bảo vệ SEC-06.
      *
-     * @param string $relative 'hw/202610/abc123.pdf'
+     * @param string $relative 'hw/202610/abc123.pdf' hoặc 'avatars/xyz.jpg'
      * @return string
      */
     function lms_upload_url($relative)
     {
-        $relative = ltrim((string) $relative, '/');
-        return lms_asset_url('uploads/' . $relative);
+        $relative = trim((string) $relative);
+        if ($relative === '') {
+            return '';
+        }
+        if (preg_match('#^https?://#i', $relative)) {
+            return $relative;
+        }
+        $clean = preg_replace('#^(public/)?uploads/#i', '', ltrim($relative, '/'));
+
+        // Tệp công khai (avatars, images hệ thống) phục vụ trực tiếp qua web server cache
+        if (preg_match('#^(avatars/|images/|img/)#i', $clean)) {
+            return lms_asset_url('uploads/' . $clean);
+        }
+
+        // Tệp riêng tư (hw, feedback, test, test-graded, lesson, library, chat) đi qua file.php
+        return lms_file_url($clean);
     }
 }
 

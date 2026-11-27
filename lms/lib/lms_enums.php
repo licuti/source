@@ -51,6 +51,22 @@ class LmsEnum
         ),
     );
 
+    /** Trạng thái tài khoản người dùng (db_lms_users.status) */
+    const USER_STATUSES = array(
+        'active' => array(
+            'label'   => 'Hoạt động',
+            'badge'   => 'lms-badge-success',
+            'color'   => '#10b981',
+            'aliases' => array('active', 'Hoạt động', 'hoat_dong'),
+        ),
+        'locked' => array(
+            'label'   => 'Đã khoá',
+            'badge'   => 'lms-badge-danger',
+            'color'   => '#ef4444',
+            'aliases' => array('locked', 'Đã khoá', 'khoa'),
+        ),
+    );
+
     /** Trạng thái học viên */
     const STUDENT_STATUSES = array(
         'pending_arrange' => array(
@@ -161,6 +177,118 @@ class LmsEnum
         ),
     );
 
+    /** STATE-01: Trạng thái lớp học (db_lms_classes.status) */
+    const CLASS_STATUSES = array(
+        'arranging' => array(
+            'label'   => 'Đang sắp xếp',
+            'badge'   => 'lms-badge-warning',
+            'color'   => '#f59e0b',
+            'aliases' => array('arranging', 'Đang sắp xếp'),
+        ),
+        'active'    => array(
+            'label'   => 'Đang hoạt động',
+            'badge'   => 'lms-badge-success',
+            'color'   => '#10b981',
+            'aliases' => array('active', 'Đang hoạt động'),
+        ),
+        'paused'    => array(
+            'label'   => 'Tạm dừng',
+            'badge'   => 'lms-badge-secondary',
+            'color'   => '#64748b',
+            'aliases' => array('paused', 'Tạm dừng'),
+        ),
+        'finished'  => array(
+            'label'   => 'Đã kết thúc',
+            'badge'   => 'lms-badge-info',
+            'color'   => '#0ea5e9',
+            'aliases' => array('finished', 'Đã kết thúc'),
+        ),
+        'cancelled' => array(
+            'label'   => 'Đã huỷ',
+            'badge'   => 'lms-badge-danger',
+            'color'   => '#ef4444',
+            'aliases' => array('cancelled', 'Đã huỷ'),
+        ),
+    );
+
+    /** STATE-02: Ma trận chuyển trạng thái hợp lệ cho lớp học */
+    const CLASS_STATUS_TRANSITIONS = array(
+        'arranging' => array('arranging', 'active', 'paused', 'cancelled'),
+        'active'    => array('active', 'paused', 'finished', 'cancelled'),
+        'paused'    => array('paused', 'active', 'finished', 'cancelled'),
+        'finished'  => array(),
+        'cancelled' => array(),
+    );
+
+    /** Trạng thái buổi học (db_lms_sessions.status) */
+    const SESSION_STATUSES = array(
+        'upcoming'       => array('label' => 'Sắp diễn ra',    'badge' => 'lms-badge-info',      'color' => '#0ea5e9'),
+        'finished'       => array('label' => 'Đã hoàn thành',  'badge' => 'lms-badge-success',   'color' => '#10b981'),
+        'cancelled'      => array('label' => 'Đã huỷ',         'badge' => 'lms-badge-secondary', 'color' => '#64748b'),
+        'absent_teacher' => array('label' => 'GV nghỉ',        'badge' => 'lms-badge-danger',    'color' => '#ef4444'),
+        'absent_student' => array('label' => 'HV nghỉ',        'badge' => 'lms-badge-warning',   'color' => '#f59e0b'),
+    );
+
+    /** Trạng thái khóa học / chu kỳ (db_lms_course_cycles.status) */
+    const CYCLE_STATUSES = array(
+        'active'    => array('label' => 'Đang học',      'badge' => 'lms-badge-success',   'color' => '#10b981'),
+        'completed' => array('label' => 'Đã hoàn thành', 'badge' => 'lms-badge-info',      'color' => '#0ea5e9'),
+        'cancelled' => array('label' => 'Đã huỷ',        'badge' => 'lms-badge-secondary', 'color' => '#64748b'),
+    );
+
+    /** Trạng thái giao dịch / phí dịch vụ (db_lms_transactions.status) */
+    const PAYROLL_STATUSES = array(
+        'draft'   => array('label' => 'Chờ duyệt',          'badge' => 'lms-badge-secondary', 'color' => '#64748b'),
+        'pending' => array('label' => 'Chờ thanh toán',     'badge' => 'lms-badge-warning',   'color' => '#f59e0b'),
+        'paid'    => array('label' => 'Đã thanh toán',      'badge' => 'lms-badge-success',   'color' => '#10b981'),
+        'mixed'   => array('label' => 'Thanh toán 1 phần',  'badge' => 'lms-badge-info',      'color' => '#0ea5e9'),
+    );
+
+    /** Trạng thái phiên thanh toán (db_lms_payment_batches.status) */
+    const PAYMENT_BATCH_STATUSES = array(
+        'paid' => array('label' => 'Đã thanh toán', 'badge' => 'lms-badge-success',   'color' => '#10b981'),
+        'void' => array('label' => 'Đã hoàn tác',   'badge' => 'lms-badge-secondary', 'color' => '#64748b'),
+    );
+
+    /** Trạng thái bài test (db_lms_tests.status) */
+    const TEST_STATUSES = array(
+        'draft'     => array('label' => 'Bản nháp', 'badge' => 'lms-badge-secondary', 'color' => '#64748b'),
+        'published' => array('label' => 'Đã đăng',  'badge' => 'lms-badge-success',   'color' => '#10b981'),
+        'closed'    => array('label' => 'Đã đóng',  'badge' => 'lms-badge-danger',    'color' => '#ef4444'),
+    );
+
+    /** Trạng thái nộp BTVN (db_lms_session_students.hw_submission_status) */
+    const HW_SUBMISSION_STATUSES = array(
+        'not_submitted'     => array('label' => 'Chưa nộp BTVN', 'badge' => 'lms-badge-danger',  'color' => '#ef4444'),
+        'submitted_on_time' => array('label' => 'Đã nộp đúng hạn', 'badge' => 'lms-badge-success', 'color' => '#10b981'),
+        'submitted_late'    => array('label' => 'Đã nộp trễ hạn',  'badge' => 'lms-badge-danger',  'color' => '#ef4444'),
+    );
+
+    /** Trạng thái nộp bài test (db_lms_test_submissions.submission_status) */
+    const TEST_SUBMISSION_STATUSES = array(
+        'not_submitted'     => array('label' => 'Chưa nộp bài',   'badge' => 'lms-badge-secondary', 'color' => '#64748b'),
+        'submitted_on_time' => array('label' => 'Đã nộp đúng hạn', 'badge' => 'lms-badge-success',   'color' => '#10b981'),
+        'submitted_late'    => array('label' => 'Đã nộp trễ hạn',  'badge' => 'lms-badge-warning',   'color' => '#f59e0b'),
+    );
+
+    /** Trạng thái bài nộp BTVN / test */
+    const SUBMISSION_STATUSES = array(
+        'not_submitted'     => array('label' => 'Chưa nộp',      'badge' => 'lms-badge-secondary', 'color' => '#64748b'),
+        'submitted'         => array('label' => 'Đã nộp',        'badge' => 'lms-badge-info',      'color' => '#0ea5e9'),
+        'submitted_on_time' => array('label' => 'Nộp đúng hạn',  'badge' => 'lms-badge-success',   'color' => '#10b981'),
+        'submitted_late'    => array('label' => 'Nộp muộn',      'badge' => 'lms-badge-warning',   'color' => '#f59e0b'),
+        'graded'            => array('label' => 'Đã chấm',       'badge' => 'lms-badge-info',      'color' => '#0ea5e9'),
+        'approved'          => array('label' => 'Đã duyệt',      'badge' => 'lms-badge-success',   'color' => '#10b981'),
+    );
+
+    /** Trạng thái yêu cầu (db_lms_requests.status) */
+    const REQUEST_STATUSES = array(
+        'pending'   => array('label' => 'Chờ duyệt', 'badge' => 'lms-badge-warning',   'color' => '#f59e0b'),
+        'approved'  => array('label' => 'Đã duyệt',  'badge' => 'lms-badge-success',   'color' => '#10b981'),
+        'rejected'  => array('label' => 'Từ chối',   'badge' => 'lms-badge-danger',    'color' => '#ef4444'),
+        'cancelled' => array('label' => 'Đã huỷ',    'badge' => 'lms-badge-secondary', 'color' => '#64748b'),
+    );
+
     /**
      * Lấy toàn bộ danh sách định nghĩa theo tên Enum.
      *
@@ -202,9 +330,110 @@ class LmsEnum
             case 'library_downloadable':
                 return self::LIBRARY_DOWNLOADABLE;
 
+            case 'class_statuses':
+            case 'class_status':
+                return self::CLASS_STATUSES;
+
+            case 'session_statuses':
+            case 'session_status':
+                return self::SESSION_STATUSES;
+
+            case 'cycle_statuses':
+            case 'cycle_status':
+                return self::CYCLE_STATUSES;
+
+            case 'payroll_statuses':
+            case 'payroll_status':
+                return self::PAYROLL_STATUSES;
+
+            case 'payment_batch_statuses':
+            case 'payment_batch_status':
+                return self::PAYMENT_BATCH_STATUSES;
+
+            case 'test_statuses':
+            case 'test_status':
+                return self::TEST_STATUSES;
+
+            case 'user_statuses':
+            case 'user_status':
+                return self::USER_STATUSES;
+
+            case 'hw_submission_statuses':
+            case 'hw_submission_status':
+                return self::HW_SUBMISSION_STATUSES;
+
+            case 'test_submission_statuses':
+            case 'test_submission_status':
+                return self::TEST_SUBMISSION_STATUSES;
+
+            case 'submission_statuses':
+            case 'submission_status':
+                return self::SUBMISSION_STATUSES;
+
+            case 'request_statuses':
+            case 'request_status':
+                return self::REQUEST_STATUSES;
+
             default:
                 return array();
         }
+    }
+
+    /**
+     * Lấy định nghĩa chi tiết (label, badge, color, aliases) của 1 giá trị.
+     *
+     * @param string $enumName
+     * @param mixed  $key
+     * @return array|null
+     */
+    public static function definition($enumName, $key)
+    {
+        $defs = self::get($enumName);
+        if (empty($defs) || $key === null || $key === '') {
+            return null;
+        }
+        $str = (string) $key;
+        if (isset($defs[$str])) {
+            return $defs[$str];
+        }
+        $normalized = self::normalize($enumName, $key, null);
+        if ($normalized !== null && isset($defs[$normalized])) {
+            return $defs[$normalized];
+        }
+        return null;
+    }
+
+    /**
+     * Kiểm tra giá trị có thuộc domain enum không.
+     *
+     * @param string $enumName
+     * @param mixed  $value
+     * @return bool
+     */
+    public static function isValid($enumName, $value)
+    {
+        if (!is_string($value) && !is_int($value)) {
+            return false;
+        }
+        $defs = self::get($enumName);
+        return isset($defs[(string) $value]);
+    }
+
+    /**
+     * Kiểm tra chuyển trạng thái lớp học theo transition matrix (STATE-02).
+     *
+     * @param string $from
+     * @param string $to
+     * @return bool
+     */
+    public static function canTransitionClassStatus($from, $to)
+    {
+        $from = (string) $from;
+        $to   = (string) $to;
+        if (!isset(self::CLASS_STATUS_TRANSITIONS[$from])) {
+            return false;
+        }
+        return in_array($to, self::CLASS_STATUS_TRANSITIONS[$from], true);
     }
 
     /**
