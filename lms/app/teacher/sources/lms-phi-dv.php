@@ -77,26 +77,26 @@ function lpdv_time_label(array $t)
 }
 
 /**
- * Tên học viên hiển thị trên bảng (salary 1-1 → tên HV; lớp nhóm → tên lớp).
+ * Mã lớp hiển thị trên bảng (salary_session → mã lớp; giao dịch khác → '—').
  *
  * @param array $t
  * @return string
  */
-function lpdv_student_label(array $t)
+function lpdv_class_code_label(array $t)
 {
-    if ((string) $t['type'] !== 'salary_session') {
+    $type = isset($t['type']) ? (string) $t['type'] : '';
+    if ($type !== 'salary_session') {
         return '—';
     }
-    $names = isset($t['student_names']) ? trim((string) $t['student_names']) : '';
-    if ((string) ($t['class_type'] ?? '') === 'one_on_one' && $names !== '') {
-        return $names;
-    }
-    $className = isset($t['class_name']) ? trim((string) $t['class_name']) : '';
-    return $className !== '' ? $className : '—';
+    $classCode = isset($t['class_code']) ? trim((string) $t['class_code']) : '';
+    return $classCode !== '' ? $classCode : '—';
 }
 
 /**
- * Nội dung giao dịch (khớp mockup/admin).
+ * Nội dung giao dịch:
+ *  - salary_session lớp 1-1: "... cho <mã HV - tên HV>" (fallback mã lớp — tên lớp nếu chưa có HV)
+ *  - salary_session lớp nhóm: "... cho <mã lớp> — <tên lớp>"
+ *  - loại khác: reason hoặc nhãn loại giao dịch.
  *
  * @param array $t
  * @return string
@@ -107,12 +107,29 @@ function lpdv_description(array $t)
     $note = isset($t['reason']) ? trim((string) $t['reason']) : '';
 
     if ($type === 'salary_session') {
-        $className = isset($t['class_name']) ? trim((string) $t['class_name']) : '';
-        if ($className === '') {
-            $className = isset($t['class_code']) ? trim((string) $t['class_code']) : '';
+        $classType     = isset($t['class_type']) ? (string) $t['class_type'] : '';
+        $classCode     = isset($t['class_code']) ? trim((string) $t['class_code']) : '';
+        $className     = isset($t['class_name']) ? trim((string) $t['class_name']) : '';
+        $studentLabels = isset($t['student_labels']) ? trim((string) $t['student_labels']) : '';
+
+        $classLabel = '';
+        if ($classCode !== '' && $className !== '') {
+            $classLabel = $classCode . ' — ' . $className;
+        } elseif ($classCode !== '') {
+            $classLabel = $classCode;
+        } elseif ($className !== '') {
+            $classLabel = $className;
         }
-        if ($className !== '') {
-            return 'Bạn đã nhận được ' . lpdv_money($t['amount']) . ' đ khi đã hoàn thành bài học cho ' . $className;
+
+        if ($classType === 'group') {
+            $target = $classLabel;
+        } else {
+            $target = $studentLabels !== '' ? $studentLabels : $classLabel;
+        }
+
+        if ($target !== '') {
+            $amount = isset($t['amount']) ? $t['amount'] : 0;
+            return 'Bạn đã nhận được ' . lpdv_money($amount) . ' đ khi đã hoàn thành bài học cho ' . $target;
         }
     }
 

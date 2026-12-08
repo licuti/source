@@ -6,8 +6,8 @@
  * Data do source chuẩn bị: $session, $alias, $weekMonday.
  * Lưu ý:
  * - Card 1 (Lesson Summary & BTVN): chỉ hiển thị thông tin cho học viên (không có nút Cập nhật).
- * - Card 2 (Bài tập về nhà): học viên nộp BTVN; phần "Nhận xét của giáo viên" chỉ hiển thị
- *   khi Admin đã duyệt "Bài tập về nhà" ($session['feedback_approved'] === true).
+ * - Card 2 (Bài tập về nhà): học viên nộp BTVN; phần "Nhận xét của giáo viên" hiển thị
+ *   ngay sau khi giáo viên gửi bài chấm (không cần Admin duyệt trước — BTVN-03).
  *
  * PHP 7.3 compatible.
  */
@@ -29,7 +29,25 @@ $feedbackFiles = (!empty($session['teacher_feedback_files']) && is_array($sessio
     : array();
 
 $maxHwFiles = \Lms\StudentCourseService::MAX_FILES;
-$hwLocked = $isFuture || $isGraded;
+// BTVN-09 (Phase 3): Chỉ khoá khi buổi học chưa diễn ra; sau khi GV chấm vẫn mở khung nộp bài sửa
+$hwLocked = $isFuture;
+$hwEntries = isset($session['homework_entries']) && is_array($session['homework_entries'])
+    ? $session['homework_entries']
+    : array();
+$hasRevisionPending = !empty($session['has_revision_pending']);
+$hwSubStatus = isset($session['hw_submission_status']) ? (string) $session['hw_submission_status'] : '';
+
+$subRoundCount = 0;
+$round1Text = '';
+foreach ($hwEntries as $he) {
+    if (isset($he['entry_type']) && (string) $he['entry_type'] === 'submission') {
+        $subRoundCount++;
+        if ((int) $he['round_no'] === 1 && !empty($he['content'])) {
+            $round1Text = (string) $he['content'];
+        }
+    }
+}
+$nextSubRound = max(1, $subRoundCount) + 1;
 $classUrl = lms_url('lms-khoa-hoc', 'lop', array('class_id' => (int) $session['class_id']));
 ?>
 
@@ -122,18 +140,13 @@ $classUrl = lms_url('lms-khoa-hoc', 'lop', array('class_id' => (int) $session['c
                         <!-- Pill 5: Tệp đính kèm -->
                         <div class="lms-session-pill mb-0">
                             <i class="fa-solid fa-paperclip me-2 text-muted"></i>
-                            <div>
-                                <div class="lms-pill-label">Tệp đính kèm:</div>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="lms-pill-label mb-1">Tệp đính kèm:</div>
                                 <div class="lms-pill-value">
-                                    <?php if (!empty($session['hw_attached_files'])): ?>
-                                        <?php foreach ($session['hw_attached_files'] as $f): ?>
-                                            <a href="<?= e(lms_upload_url((string) $f)) ?>" target="_blank" rel="noopener" class="d-inline-block me-2">
-                                                <i class="fa-solid fa-download me-1"></i><?= e(basename((string) $f)) ?>
-                                            </a>
-                                        <?php endforeach; ?>
-                                    <?php else: ?>
-                                        <span class="text-muted">Trống</span>
-                                    <?php endif; ?>
+                                    <?php lms_component('file_grid', array(
+                                        'files' => !empty($session['hw_attached_files']) ? $session['hw_attached_files'] : array(),
+                                        'empty' => 'Trống',
+                                    )); ?>
                                 </div>
                             </div>
                         </div>
@@ -145,56 +158,61 @@ $classUrl = lms_url('lms-khoa-hoc', 'lop', array('class_id' => (int) $session['c
     </div>
 
     <!-- ===================== Section 2: Bài tập về nhà ===================== -->
-    <div class="lms-panel lms-test-section mb-4">
+    <div class="lms-panel lms-test-section mb-4" id="btvn">
         <div class="lms-panel-head" data-bs-toggle="collapse" data-bs-target="#collapseStudentHw" aria-expanded="true">
             <div class="lms-panel-head-main">
                 <i class="fa-solid fa-chevron-up lms-test-chevron"></i>
                 <h5 class="lms-panel-title mb-0">Bài tập về nhà</h5>
+                <?php if ($subRoundCount > 1): ?>
+                    <span class="small text-muted ms-2">· <?= (int) $subRoundCount ?> đợt nộp</span>
+                <?php endif; ?>
             </div>
             <div class="lms-test-header-status">
-                <?php if ($isGraded): ?>
+                <?php if ($hasRevisionPending): ?>
+                    <span class="lms-badge lms-badge-warning">Chờ GV xem bài sửa</span>
+                <?php elseif ($isGraded): ?>
                     <span class="lms-badge lms-badge-success">Đã chấm</span>
                 <?php elseif ($isSubmitted): ?>
-                    <span class="lms-badge lms-badge-success">Đã nộp bài</span>
+                    <span class="lms-badge lms-badge-info">Đã nộp bài</span>
                 <?php endif; ?>
             </div>
         </div>
 
         <div id="collapseStudentHw" class="collapse show">
             <div class="lms-panel-body">
-                <h6 class="fw-bold fs-5 mb-3">Bài nộp của học sinh</h6>
-
                 <?php if ($hwLocked): ?>
-                    <?php if ($isFuture): ?>
-                        <div class="text-danger fst-italic">Buổi học chưa diễn ra, chưa mở nộp bài tập về nhà.</div>
-                    <?php else: ?>
-                        <?php lms_component('file_grid', array(
-                            'files' => $existingHwFiles,
-                            'empty' => 'Chưa có tệp bài nộp.',
-                        )); ?>
-                    <?php endif; ?>
-                <?php else: ?>
+                    <div class="text-danger fst-italic">Buổi học chưa diễn ra, chưa mở nộp bài tập về nhà.</div>
+                <?php elseif (!$isGraded): ?>
+                    <!-- Lượt 1 (chưa chấm): 1 form gọn chuẩn ver2 gồm lời nhắn + tệp đính kèm -->
+                    <h6 class="fw-bold fs-5 mb-3">Bài nộp của học sinh</h6>
                     <form method="post" action="<?= e(lms_url('lms-khoa-hoc', 'nop-btvn')) ?>"
                           enctype="multipart/form-data">
                         <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
                         <input type="hidden" name="session_id" value="<?= e((int) $session['id']) ?>">
                         <input type="hidden" name="back" value="buoi">
 
-                        <?php lms_component('form/file_upload', array(
-                            'name' => 'hw_files[]',
-                            'id' => 'hw_files_' . (int) $session['id'],
-                            'existing' => $existingHwFiles,
-                            'max_files' => max(0, $maxHwFiles - count($existingHwFiles)),
-                            'max_total' => $maxHwFiles,
-                            'max_size_mb' => 50,
-                            'allow_remove_existing' => true,
-                            'remove_name' => 'remove_hw_files[]',
-                            'required' => empty($existingHwFiles),
-                            'replace_hint' => !empty($existingHwFiles) ? 'Nhấn dấu × để bỏ tệp hoặc chọn thêm (tối đa ' . $maxHwFiles . ' tệp).' : '',
-                            'browse_text' => 'chọn tệp bài làm',
-                        )); ?>
+                        <div class="lms-hw-compose-box p-3">
+                            <textarea class="form-control border-0 shadow-none p-0 mb-3"
+                                      name="submission_text"
+                                      rows="2"
+                                      placeholder="Nhập nội dung lời nhắn cho giáo viên (VD: Con nộp bài ạ)..."><?= e($round1Text) ?></textarea>
 
-                        <div class="lms-form-footer">
+                            <?php lms_component('form/file_upload', array(
+                                'name'                  => 'hw_files[]',
+                                'id'                    => 'hw_files_' . (int) $session['id'],
+                                'existing'              => $existingHwFiles,
+                                'max_files'             => max(0, $maxHwFiles - count($existingHwFiles)),
+                                'max_total'             => $maxHwFiles,
+                                'max_size_mb'           => 50,
+                                'allow_remove_existing' => true,
+                                'remove_name'           => 'remove_hw_files[]',
+                                'required'              => false,
+                                'replace_hint'          => !empty($existingHwFiles) ? 'Nhấn dấu × để bỏ tệp hoặc chọn thêm (tối đa ' . $maxHwFiles . ' tệp).' : '',
+                                'browse_text'           => 'chọn tệp bài làm',
+                            )); ?>
+                        </div>
+
+                        <div class="lms-form-footer mt-3">
                             <div class="lms-form-note">
                                 <?php if (!empty($session['deadline_text'])): ?>
                                     <span class="text-danger fst-italic"><?= e($session['deadline_text']) ?></span>
@@ -204,31 +222,73 @@ $classUrl = lms_url('lms-khoa-hoc', 'lop', array('class_id' => (int) $session['c
                             </div>
                             <div class="lms-test-action">
                                 <?php lms_component('button', array(
-                                    'type' => 'submit',
-                                    'label' => !empty($existingHwFiles) ? 'Cập nhật bài nộp' : 'Nộp bài',
+                                    'type'    => 'submit',
+                                    'label'   => $isSubmitted ? 'Cập nhật bài nộp' : 'Nộp bài',
                                     'variant' => 'primary',
-                                    'size' => 'md',
-                                    'class' => 'px-4',
+                                    'size'    => 'md',
+                                    'class'   => 'px-4',
                                 )); ?>
                             </div>
                         </div>
                     </form>
-                <?php endif; ?>
+                <?php else: ?>
+                    <!-- Đã chấm lượt 1: Hiển thị luồng trao đổi (Thread) + khung Nộp bài sửa ở cuối -->
+                    <?php lms_component('homework_thread', array(
+                        'entries'              => $hwEntries,
+                        'viewer_role'          => 'student',
+                        'viewer_user_id'       => isset($studentId) ? (int) $studentId : 0,
+                        'can_edit_entry'       => false,
+                        'session_id'           => (int) $session['id'],
+                        'hw_submission_status' => $hwSubStatus,
+                        'empty_text'           => 'Chưa có bài nộp nào.',
+                    )); ?>
 
-                <?php if ($feedbackApproved): ?>
-                    <!-- Nhận xét của giáo viên (chỉ hiển thị khi Admin đã duyệt BTVN) -->
-                    <h6 class="fw-bold fs-5 mt-4 mb-3">Nhận xét của giáo viên</h6>
-                    <div class="lms-hw-compose-box p-3">
-                        <div class="mb-3">
-                            <?php if (!empty($session['teacher_feedback_text'])): ?>
-                                <?= nl2br(e((string) $session['teacher_feedback_text'])) ?>
-                            <?php else: ?>
-                                <span class="text-muted fst-italic">Không có nội dung nhận xét.</span>
-                            <?php endif; ?>
-                        </div>
-                        <?php if (!empty($feedbackFiles)): ?>
-                            <?php lms_component('file_grid', array('files' => $feedbackFiles)); ?>
-                        <?php endif; ?>
+                    <div class="mt-4 pt-3 border-top">
+                        <div class="lms-hwt-compose-title">Nộp bài sửa (Lần <?= (int) $nextSubRound ?>)</div>
+                        <form method="post" action="<?= e(lms_url('lms-khoa-hoc', 'nop-btvn')) ?>"
+                              enctype="multipart/form-data">
+                            <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
+                            <input type="hidden" name="session_id" value="<?= e((int) $session['id']) ?>">
+                            <input type="hidden" name="back" value="buoi">
+
+                            <div class="lms-hw-compose-box p-3">
+                                <textarea class="form-control border-0 shadow-none p-0 mb-3"
+                                          name="submission_text"
+                                          rows="2"
+                                          placeholder="Nhập lời nhắn cho giáo viên (VD: Con nộp bài sửa ạ)..."></textarea>
+
+                                <?php lms_component('form/file_upload', array(
+                                    'name'                  => 'hw_files[]',
+                                    'id'                    => 'hw_revision_files_' . (int) $session['id'],
+                                    'existing'              => array(),
+                                    'max_files'             => $maxHwFiles,
+                                    'max_total'             => $maxHwFiles,
+                                    'max_size_mb'           => 50,
+                                    'allow_remove_existing' => false,
+                                    'required'              => false,
+                                    'browse_text'           => 'chọn tệp bài sửa',
+                                )); ?>
+                            </div>
+
+                            <div class="lms-form-footer mt-3">
+                                <div class="lms-form-note small text-muted fst-italic">
+                                    <?php if (!empty($session['hw_submitted_at'])): ?>
+                                        Lượt đầu đã nộp lúc <?= e(date('H:i d/m/Y', strtotime((string) $session['hw_submitted_at']))) ?>. Bạn có thể nộp thêm bài sửa bất kỳ lúc nào.
+                                    <?php else: ?>
+                                        Bạn có thể nộp thêm bài sửa bất kỳ lúc nào.
+                                    <?php endif; ?>
+                                </div>
+                                <div class="lms-test-action">
+                                    <?php lms_component('button', array(
+                                        'type'    => 'submit',
+                                        'label'   => 'GỬI BÀI SỬA',
+                                        'variant' => 'primary',
+                                        'size'    => 'md',
+                                        'class'   => 'px-4',
+                                    )); ?>
+                                </div>
+                            </div>
+                        </form>
                     </div>
                 <?php endif; ?>
             </div>

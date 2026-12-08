@@ -57,7 +57,7 @@ if (!function_exists('lms_cal_variant_label')) {
 
 if (!function_exists('lms_cal_missing_hw')) {
     /**
-     * Buổi đã kết thúc và chưa có BTVN.
+     * Buổi đã kết thúc nhưng chưa có BTVN hoặc bị giao bổ sung trễ hạn (BTVN-05).
      *
      * @param array $session
      * @param bool  $requireHwContent kiểm tra cả nội dung bài tập đã giao (admin)
@@ -68,10 +68,91 @@ if (!function_exists('lms_cal_missing_hw')) {
         if ((string) ($session['status'] ?? '') !== 'finished') {
             return false;
         }
+        if (!empty($session['is_summary_late'])) {
+            return true;
+        }
         if (empty($session['summary_submitted_at'])) {
             return true;
         }
         return $requireHwContent && trim((string) ($session['hw_content'] ?? '')) === '';
+    }
+}
+
+if (!function_exists('lms_cal_compute_expanded_session_ids')) {
+    /**
+     * Xác định danh sách ID buổi học mặc định mở full (chỉ các buổi không bị hủy
+     * nằm trong tuần hiện tại: Thứ 2 → Chủ nhật). Nếu tuần hiện tại không có buổi
+     * nào thì trả về mảng rỗng (thu gọn toàn bộ — BTVN-06).
+     *
+     * @param array       $sessions      danh sách buổi học (mỗi phần tử có 'id', 'session_date', 'status')
+     * @param string|null $referenceDate mốc ngày 'Y-m-d' (null = hôm nay, phục vụ unit test)
+     * @return array map (int) session_id => true
+     */
+    function lms_cal_compute_expanded_session_ids(array $sessions, $referenceDate = null)
+    {
+        $refTs = $referenceDate !== null ? strtotime((string) $referenceDate) : time();
+        if ($refTs === false) {
+            $refTs = time();
+        }
+        $isoDow     = (int) date('N', $refTs); // 1 = Thứ 2 .. 7 = Chủ nhật
+        $baseDayTs  = strtotime(date('Y-m-d', $refTs));
+        $weekMonday = date('Y-m-d', strtotime('-' . ($isoDow - 1) . ' days', $baseDayTs));
+        $weekSunday = date('Y-m-d', strtotime('+' . (7 - $isoDow) . ' days', $baseDayTs));
+
+        $expanded = array();
+        foreach ($sessions as $session) {
+            if (!is_array($session) || empty($session['id'])) {
+                continue;
+            }
+            if ((string) ($session['status'] ?? '') === 'cancelled') {
+                continue;
+            }
+            $date = (string) ($session['session_date'] ?? '');
+            if ($date !== '' && strcmp($date, $weekMonday) >= 0 && strcmp($date, $weekSunday) <= 0) {
+                $expanded[(int) $session['id']] = true;
+            }
+        }
+        return $expanded;
+    }
+}
+
+if (!function_exists('lms_cal_session_heading_date')) {
+    /**
+     * Định dạng nhãn ngày tiêu đề buổi học: "Thứ 2 (30/11/2026)"
+     * (kèm khung giờ " (19:00 – 20:30)" nếu cùng ngày có >= 2 buổi).
+     *
+     * @param array $session
+     * @param bool  $includeYear       true = dd/mm/yyyy, false = dd/mm
+     * @param bool  $hasMultipleOnDate true nếu cùng ngày có nhiều hơn 1 buổi
+     * @return string
+     */
+    function lms_cal_session_heading_date(array $session, $includeYear = true, $hasMultipleOnDate = false)
+    {
+        $date = (string) ($session['session_date'] ?? '');
+        $ts   = strtotime($date);
+        if ($ts === false) {
+            return $date;
+        }
+        $dow = (int) date('N', $ts) + 1;
+        $weekdays = class_exists('\Lms\UserService')
+            ? \Lms\UserService::WEEKDAYS
+            : array(
+                2 => 'Thứ 2',
+                3 => 'Thứ 3',
+                4 => 'Thứ 4',
+                5 => 'Thứ 5',
+                6 => 'Thứ 6',
+                7 => 'Thứ 7',
+                8 => 'Chủ nhật',
+            );
+        $dayLabel = isset($weekdays[$dow]) ? $weekdays[$dow] : '';
+        $dateStr  = $includeYear ? date('d/m/Y', $ts) : date('d/m', $ts);
+        $label    = trim($dayLabel . ' (' . $dateStr . ')');
+
+        if ($hasMultipleOnDate && !empty($session['start_time']) && !empty($session['end_time'])) {
+            $label .= ' (' . substr((string) $session['start_time'], 0, 5) . ' – ' . substr((string) $session['end_time'], 0, 5) . ')';
+        }
+        return $label;
     }
 }
 

@@ -415,26 +415,95 @@ class StudentCourseServiceTest extends LmsTestCase
         $this->assertArrayHasKey('hw_files', $this->svc->errors());
     }
 
-    public function testSubmitHomeworkWhenGradedFails()
+    public function testSubmitHomeworkAfterGradedCreatesRevisionRoundAndPreservesRound1Metrics()
     {
-        // Giả lập buổi học đã được giáo viên chấm
-        $this->db->insert('db_lms_session_students', array(
-            'session_id'   => $this->sessionTodayId,
-            'student_id'   => $this->studentId,
-            'status'       => 'graded',
-            'hw_graded_at' => date('Y-m-d H:i:s'),
-        ));
-
-        $ok = $this->svc->submitHomework(
+        // Lượt 1: HV nộp bài đúng hạn kèm ghi chú
+        $ok1 = $this->svc->submitHomework(
             $this->sessionTodayId,
             $this->studentId,
             $this->filesFixture,
             false,
-            array('cli' => true)
+            array('cli' => true, 'submission_text' => 'Con nộp bài tập lần 1 ạ.')
         );
-        $this->assertFalse($ok);
-        $this->assertArrayHasKey('session_id', $this->svc->errors());
-        $this->assertStringContainsString('giáo viên chấm', (string) $this->svc->errors()['session_id']);
+        $this->assertTrue($ok1, (string) json_encode($this->svc->errors()));
+
+        $ssAfter1 = $this->db->safeFetchOne(
+            'select * from db_lms_session_students where session_id = ? and student_id = ? limit 1',
+            array($this->sessionTodayId, $this->studentId)
+        );
+        $firstSubmittedAt = (string) $ssAfter1['hw_submitted_at'];
+        $firstSubStatus   = (string) $ssAfter1['hw_submission_status'];
+        $ssId             = (int) $ssAfter1['id'];
+
+        // GV chấm lượt 1
+        $sessSvc = new \Lms\SessionService($this->db);
+        $this->assertTrue($sessSvc->gradeHomework($ssId, $this->teacherId, array(
+            'teacher_feedback_text' => 'Con sửa lại câu 3 nhé.',
+        ), null, $this->sessionTodayId));
+
+        $ssGraded = $this->db->safeFetchOne(
+            'select hw_graded_at, is_graded_late from db_lms_session_students where id = ?',
+            array($ssId)
+        );
+        $firstGradedAt   = (string) $ssGraded['hw_graded_at'];
+        $firstGradedLate = (int) $ssGraded['is_graded_late'];
+        $this->assertNotSame('', $firstGradedAt);
+
+        // Lượt 2 (Phase 3 / BTVN-09): HV nộp bài sửa sau khi GV đã chấm -> phải thành công
+        $revFixture = $this->makeFilesFixture('baitap_sua_lan2.pdf');
+        $ok2 = $this->svc->submitHomework(
+            $this->sessionTodayId,
+            $this->studentId,
+            $revFixture,
+            false,
+            array('cli' => true, 'submission_text' => 'Con nộp lại bài sửa câu 3 ạ.')
+        );
+        $this->assertTrue($ok2, (string) json_encode($this->svc->errors()));
+
+        $ssAfter2 = $this->db->safeFetchOne(
+            'select * from db_lms_session_students where id = ?',
+            array($ssId)
+        );
+        // Phải giữ nguyên mốc lượt 1 (không ghi đè hw_submitted_at, hw_submission_status, hw_graded_at, is_graded_late)
+        $this->assertSame($firstSubmittedAt, (string) $ssAfter2['hw_submitted_at']);
+        $this->assertSame($firstSubStatus, (string) $ssAfter2['hw_submission_status']);
+        $this->assertSame($firstGradedAt, (string) $ssAfter2['hw_graded_at']);
+        $this->assertSame($firstGradedLate, (int) $ssAfter2['is_graded_late']);
+        $this->assertSame('submitted', (string) $ssAfter2['status']);
+
+        // Lượt 3: HV nộp bổ sung chỉ có lời nhắn văn bản (không đính file) -> hợp lệ
+        $ok3 = $this->svc->submitHomework(
+            $this->sessionTodayId,
+            $this->studentId,
+            null,
+            false,
+            array('cli' => true, 'submission_text' => 'Con bổ sung ghi chú phần đáp án câu 3b.')
+        );
+        $this->assertTrue($ok3, (string) json_encode($this->svc->errors()));
+
+        // Kiểm tra thread đầy đủ qua listHomeworkEntries()
+        $entries = $this->svc->listHomeworkEntries($this->sessionTodayId, $this->studentId);
+        $this->assertCount(4, $entries);
+        $this->assertSame('submission', $entries[0]['entry_type']);
+        $this->assertSame(1, $entries[0]['round_no']);
+        $this->assertSame('Con nộp bài tập lần 1 ạ.', $entries[0]['content']);
+
+        $this->assertSame('feedback', $entries[1]['entry_type']);
+        $this->assertSame(1, $entries[1]['round_no']);
+        $this->assertSame('Con sửa lại câu 3 nhé.', $entries[1]['content']);
+
+        $this->assertSame('submission', $entries[2]['entry_type']);
+        $this->assertSame(2, $entries[2]['round_no']);
+        $this->assertSame('Con nộp lại bài sửa câu 3 ạ.', $entries[2]['content']);
+        $this->assertNotEmpty($entries[2]['files']);
+
+        $this->assertSame('submission', $entries[3]['entry_type']);
+        $this->assertSame(3, $entries[3]['round_no']);
+        $this->assertSame('Con bổ sung ghi chú phần đáp án câu 3b.', $entries[3]['content']);
+        $this->assertSame(array(), $entries[3]['files']);
+
+        // Row-level: học viên khác không học lớp này -> trả rỗng
+        $this->assertSame(array(), $this->svc->listHomeworkEntries($this->sessionTodayId, $this->otherStudentId));
     }
 
     public function testSubmitHomeworkLate()

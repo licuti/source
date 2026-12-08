@@ -24,58 +24,36 @@ $action = isset($a) ? (string) $a : 'man';
 
 if (!function_exists('lms_hv_group_visible_sessions')) {
     /**
-     * Buổi học hiển thị ở trang lớp nhóm: tuần hiện tại + buổi kế tiếp (tối đa 3).
+     * BTVN-06: Toàn bộ buổi không bị hủy của lớp nhóm theo thứ tự thời gian;
+     * gắn cờ is_expanded_default = true chỉ cho các buổi thuộc tuần hiện tại.
      *
      * @param array $sessions
      * @return array
      */
     function lms_hv_group_visible_sessions(array $sessions)
     {
-        $today = date('Y-m-d');
-        $monday = date('Y-m-d', strtotime('monday this week'));
-        $sunday = date('Y-m-d', strtotime($monday . ' +6 days'));
         $visible = array();
         foreach ($sessions as $session) {
             if ((string) $session['status'] === 'cancelled') {
                 continue;
             }
-            $date = (string) $session['session_date'];
-            if (strcmp($date, $monday) >= 0 && strcmp($date, $sunday) <= 0) {
-                $visible[] = $session;
-            }
-        }
-        if (count($visible) < 3) {
-            $seen = array();
-            foreach ($visible as $session) {
-                $seen[(int) $session['id']] = true;
-            }
-            foreach ($sessions as $session) {
-                if ((string) $session['status'] === 'cancelled' || strcmp((string) $session['session_date'], $today) < 0) {
-                    continue;
-                }
-                if (isset($seen[(int) $session['id']])) {
-                    continue;
-                }
-                $visible[] = $session;
-                $seen[(int) $session['id']] = true;
-                if (count($visible) >= 3) {
-                    break;
-                }
-            }
-        }
-        if ($visible === array()) {
-            $nonCancelled = array();
-            foreach ($sessions as $session) {
-                if ((string) $session['status'] !== 'cancelled') {
-                    $nonCancelled[] = $session;
-                }
-            }
-            $visible = $nonCancelled !== array() ? array_slice($nonCancelled, -2) : array_slice($sessions, -2);
+            $visible[] = $session;
         }
         usort($visible, function ($a, $b) {
             $cmp = strcmp((string) $a['session_date'], (string) $b['session_date']);
-            return $cmp !== 0 ? $cmp : strcmp((string) $a['start_time'], (string) $b['start_time']);
+            if ($cmp !== 0) {
+                return $cmp;
+            }
+            $cmpTime = strcmp((string) $a['start_time'], (string) $b['start_time']);
+            if ($cmpTime !== 0) {
+                return $cmpTime;
+            }
+            return (int) $a['id'] - (int) $b['id'];
         });
+        $expandedMap = lms_cal_compute_expanded_session_ids($visible);
+        foreach ($visible as $idx => $vs) {
+            $visible[$idx]['is_expanded_default'] = !empty($expandedMap[(int) $vs['id']]);
+        }
         return $visible;
     }
 }
@@ -108,27 +86,9 @@ if ($action === 'chi-tiet-lop') {
                 $rows[$j]['teacher_feedback_files'] = \Lms\UserService::decodeJsonArray(
                     isset($row['teacher_feedback_files']) ? $row['teacher_feedback_files'] : array()
                 );
-                $label = 'Chưa nộp bài';
-                $overdue = false;
-                if (!empty($row['hw_submitted_at'])) {
-                    $checkHours = isset($row['hw_check_hours']) ? (int) $row['hw_check_hours'] : 24;
-                    $dueTs = strtotime((string) $row['hw_submitted_at'] . ' +' . max(0, $checkHours) . ' hours');
-                    $diff = $dueTs - time();
-                    if ($diff < 0) {
-                        $overdue = true;
-                        $mins = (int) round(abs($diff) / 60);
-                        $label = $mins >= 60
-                            ? 'Hạn chấm: bạn đã chấm trễ ' . (int) round($mins / 60) . ' giờ'
-                            : 'Hạn chấm: bạn đã chấm trễ ' . $mins . ' phút';
-                    } else {
-                        $hours = (int) round($diff / 3600);
-                        $label = $hours >= 1
-                            ? 'Hạn chấm: bạn còn ' . $hours . ' giờ để chấm'
-                            : 'Hạn chấm: bạn còn ' . (int) round($diff / 60) . ' phút để chấm';
-                    }
-                }
-                $rows[$j]['grade_due_label'] = $label;
-                $rows[$j]['grade_overdue'] = $overdue;
+                $dueInfo = $sessionSvc->formatGradingDueLabel($row);
+                $rows[$j]['grade_due_label'] = $dueInfo['label'];
+                $rows[$j]['grade_overdue'] = $dueInfo['overdue'];
             }
             $group['visible_sessions'][$i]['grading_students'] = $rows;
         } else {
@@ -207,7 +167,7 @@ if ($action === 'cham-btvn-lop') {
         $sessionId
     );
     if ($ok) {
-        lms_flash('success', 'Đã lưu kết quả chấm BTVN.');
+        lms_flash('success', 'Đã gửi nhận xét chấm bài.');
     } else {
         $errs = $sessionSvc->errors();
         lms_flash('error', $errs !== array() ? (string) reset($errs) : 'Không thể chấm BTVN.');

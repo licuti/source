@@ -15,14 +15,38 @@ class AdminReportService extends LmsService
             return false;
         }
         $attached = UserService::decodeJsonArray($before['hw_attached_files']);
+        $removeFiles = isset($input['remove_hw_files']) ? (array) $input['remove_hw_files'] : (isset($input['remove_files']) ? (array) $input['remove_files'] : array());
+        $removedToUnlink = array();
+        if (!empty($removeFiles) && !empty($attached)) {
+            $filtered = array();
+            foreach ($attached as $item) {
+                $itemStr = (string) $item;
+                if (!in_array($itemStr, $removeFiles, true)) {
+                    $filtered[] = $item;
+                } else {
+                    $removedToUnlink[] = $itemStr;
+                }
+            }
+            $attached = $filtered;
+        }
+        $newUploadedPaths = array();
         if ($files !== null) {
-            $res = lms_save_files($files, 'lesson/admin/' . date('Ym', strtotime((string) $before['session_date'])));
+            $saveOpts = array(
+                'maxFiles' => 50,
+                'maxSize'  => 50 * 1024 * 1024,
+            );
+            if (PHP_SAPI === 'cli') {
+                $saveOpts['cli'] = true;
+            }
+            $res = lms_save_files($files, 'lesson/admin/' . date('Ym', strtotime((string) $before['session_date'])), $saveOpts);
             if (empty($res['ok'])) {
                 $this->addError('hw_files', $res['error']);
                 return false;
             }
-            $attached = array_merge($attached, $res['paths']);
+            $newUploadedPaths = $res['paths'];
+            $attached = array_merge($attached, $newUploadedPaths);
             if (count($attached) > 50) {
+                lms_delete_uploaded_files($newUploadedPaths);
                 $this->addError('hw_files', 'Tổng file đính kèm không quá 50.');
                 return false;
             }
@@ -61,6 +85,7 @@ class AdminReportService extends LmsService
                 }
             }
             if ($valid !== count($topicIds)) {
+                lms_delete_uploaded_files($newUploadedPaths);
                 $this->addError('topic_ids', 'Chuyên đề phải thuộc khóa học của buổi học.');
                 return false;
             }
@@ -76,6 +101,7 @@ class AdminReportService extends LmsService
         if (isset($input['hw_deadline']) && trim((string) $input['hw_deadline']) !== '') {
             $deadline = str_replace('T', ' ', trim((string) $input['hw_deadline']));
             if (!preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $deadline)) {
+                lms_delete_uploaded_files($newUploadedPaths);
                 $this->addError('hw_deadline', 'Hạn nộp không hợp lệ.');
                 return false;
             }
@@ -84,8 +110,12 @@ class AdminReportService extends LmsService
             $data['hw_deadline'] = null;
         }
         if (!$this->db->update('db_lms_sessions', $data, 'id = ?', array($sessionId))) {
+            lms_delete_uploaded_files($newUploadedPaths);
             $this->addError('system', 'Không thể cập nhật nội dung buổi học.');
             return false;
+        }
+        if (!empty($removedToUnlink)) {
+            lms_delete_uploaded_files($removedToUnlink);
         }
         $after = $this->db->safeFetchOne('select * from db_lms_sessions where id = ? limit 1', array($sessionId));
         $this->audit('admin_update_session', 'sessions', $sessionId, $before, $after, 'admin');
@@ -105,16 +135,20 @@ class AdminReportService extends LmsService
         if (empty($session)) {
             return array();
         }
-        (new SessionService($this->db))->ensureSessionStudents((int) $sessionId);
+        $sessionSvc = new SessionService($this->db);
+        $sessionSvc->ensureSessionStudents((int) $sessionId);
         $students = $this->db->safeFetch(
             'select ss.*, s.student_code, s.full_name, s.grade'
             . ' from db_lms_session_students ss join db_lms_students s on s.user_id = ss.student_id'
             . ' where ss.session_id = ? order by s.full_name, ss.id',
             array((int) $sessionId)
         );
+        $entriesByStudent = $sessionSvc->listHomeworkEntriesForSession((int) $sessionId);
         foreach ($students as $i => $student) {
             $students[$i]['hw_submission_files'] = UserService::decodeJsonArray($student['hw_submission_files']);
             $students[$i]['teacher_feedback_files'] = UserService::decodeJsonArray($student['teacher_feedback_files']);
+            $stId = (int) $student['student_id'];
+            $students[$i]['homework_entries'] = isset($entriesByStudent[$stId]) ? $entriesByStudent[$stId] : array();
         }
         $session['hw_attached_files'] = UserService::decodeJsonArray($session['hw_attached_files']);
         $topics = array();
@@ -143,14 +177,188 @@ class AdminReportService extends LmsService
         }
         $session['topic_ids'] = UserService::decodeJsonArray($session['topic_ids']);
         $auditLogs = $this->db->safeFetch(
-            'select al.*, u.username'
+            'select al.*, u.username,'
+            . ' coalesce(t.full_name, a.full_name, u.username, al.actor_type) as actor_name'
             . ' from db_lms_audit_logs al'
             . ' left join db_lms_users u on u.id = al.actor_user_id'
+            . ' left join db_lms_teachers t on t.user_id = al.actor_user_id'
+            . ' left join db_lms_admins a on a.user_id = al.actor_user_id'
             . ' where al.target_type = ? and al.target_id = ?'
-            . ' order by al.id desc limit 20',
+            . ' order by al.id desc limit 30',
             array('sessions', (int) $sessionId)
         );
+        $auditLogs = $this->formatSessionAuditLogs($auditLogs, $topics);
         return array('session' => $session, 'students' => $students, 'topics' => $topics, 'audit_logs' => $auditLogs);
+    }
+
+    /**
+     * Giải mã before_data / after_data trong audit logs của buổi học thành danh sách thay đổi
+     * dễ đọc cho Admin (BTVN-04).
+     *
+     * @param array $logs
+     * @param array $topics
+     * @return array
+     */
+    protected function formatSessionAuditLogs(array $logs, array $topics = array())
+    {
+        if (empty($logs)) {
+            return array();
+        }
+
+        $topicNameMap = array();
+        foreach ($topics as $tp) {
+            if (!empty($tp['id'])) {
+                $topicNameMap[(int) $tp['id']] = (string) $tp['name'];
+            }
+        }
+
+        // Thu thập thêm các topic_id xuất hiện trong log (phòng khi topic đã bị gỡ khỏi lộ trình)
+        $extraTopicIds = array();
+        $decodedPairs = array();
+        foreach ($logs as $i => $log) {
+            $before = !empty($log['before_data']) ? json_decode((string) $log['before_data'], true) : array();
+            $after  = !empty($log['after_data']) ? json_decode((string) $log['after_data'], true) : array();
+            if (!is_array($before)) {
+                $before = array();
+            }
+            if (!is_array($after)) {
+                $after = array();
+            }
+            $decodedPairs[$i] = array('before' => $before, 'after' => $after);
+            foreach (array($before, $after) as $snap) {
+                $tids = isset($snap['topic_ids']) ? UserService::decodeJsonArray($snap['topic_ids']) : array();
+                if (empty($tids) && !empty($snap['topic_id'])) {
+                    $tids = array((int) $snap['topic_id']);
+                }
+                foreach ($tids as $tid) {
+                    $tid = (int) $tid;
+                    if ($tid > 0 && !isset($topicNameMap[$tid])) {
+                        $extraTopicIds[$tid] = $tid;
+                    }
+                }
+            }
+        }
+        if (!empty($extraTopicIds)) {
+            $ids = array_values($extraTopicIds);
+            $ph = implode(',', array_fill(0, count($ids), '?'));
+            $extraRows = $this->db->safeFetch(
+                "select id, name from db_lms_topics where id in ({$ph})",
+                $ids
+            );
+            foreach ($extraRows as $er) {
+                $topicNameMap[(int) $er['id']] = (string) $er['name'];
+            }
+        }
+
+        $actionLabels = array(
+            'update_lesson_summary' => 'GV cập nhật Lesson Summary & BTVN',
+            'admin_update_session'  => 'Admin cập nhật nội dung buổi học',
+            'create_session'        => 'Tạo buổi học',
+            'update_session'        => 'Cập nhật buổi học',
+            'cancel_session'        => 'Huỷ buổi học',
+        );
+        $statusLabels = array(
+            'upcoming'       => 'Sắp diễn ra',
+            'finished'       => 'Đã hoàn thành',
+            'cancelled'      => 'Đã huỷ',
+            'absent_teacher' => 'GV vắng',
+            'absent_student' => 'HV vắng',
+        );
+
+        $formatTopics = function (array $snap) use ($topicNameMap) {
+            $tids = isset($snap['topic_ids']) ? UserService::decodeJsonArray($snap['topic_ids']) : array();
+            if (empty($tids) && !empty($snap['topic_id'])) {
+                $tids = array((int) $snap['topic_id']);
+            }
+            if (empty($tids)) {
+                return '—';
+            }
+            $names = array();
+            foreach ($tids as $tid) {
+                $tid = (int) $tid;
+                $names[] = isset($topicNameMap[$tid]) ? $topicNameMap[$tid] : ('#' . $tid);
+            }
+            return implode(', ', $names);
+        };
+
+        $formatFiles = function (array $snap) {
+            $files = isset($snap['hw_attached_files']) ? UserService::decodeJsonArray($snap['hw_attached_files']) : array();
+            if (empty($files)) {
+                return '—';
+            }
+            $names = array();
+            foreach ($files as $f) {
+                $names[] = basename((string) $f);
+            }
+            return implode(', ', $names);
+        };
+
+        $formatDeadline = function (array $snap) {
+            $val = isset($snap['hw_deadline']) ? trim((string) $snap['hw_deadline']) : '';
+            if ($val === '') {
+                return '—';
+            }
+            $ts = strtotime($val);
+            return $ts !== false ? date('H:i d/m/Y', $ts) : $val;
+        };
+
+        $trackedFields = array(
+            'topics'            => 'Chuyên đề',
+            'hw_content'        => 'Nội dung BTVN',
+            'hw_deadline'       => 'Hạn nộp BTVN',
+            'lesson_summary'    => 'Nhận xét buổi học',
+            'hw_attached_files' => 'Tệp đính kèm',
+            'status'            => 'Trạng thái buổi',
+            'is_summary_late'   => 'Giao bài trễ',
+        );
+
+        foreach ($logs as $i => $log) {
+            $action = (string) (isset($log['action']) ? $log['action'] : '');
+            $logs[$i]['action_label'] = isset($actionLabels[$action]) ? $actionLabels[$action] : $action;
+
+            $before = $decodedPairs[$i]['before'];
+            $after  = $decodedPairs[$i]['after'];
+            $changes = array();
+
+            foreach ($trackedFields as $key => $label) {
+                if ($key === 'topics') {
+                    $bVal = $formatTopics($before);
+                    $aVal = $formatTopics($after);
+                } elseif ($key === 'hw_attached_files') {
+                    $bVal = $formatFiles($before);
+                    $aVal = $formatFiles($after);
+                } elseif ($key === 'hw_deadline') {
+                    $bVal = $formatDeadline($before);
+                    $aVal = $formatDeadline($after);
+                } elseif ($key === 'status') {
+                    $bRaw = isset($before['status']) ? (string) $before['status'] : '';
+                    $aRaw = isset($after['status']) ? (string) $after['status'] : '';
+                    $bVal = $bRaw !== '' ? (isset($statusLabels[$bRaw]) ? $statusLabels[$bRaw] : $bRaw) : '—';
+                    $aVal = $aRaw !== '' ? (isset($statusLabels[$aRaw]) ? $statusLabels[$aRaw] : $aRaw) : '—';
+                } elseif ($key === 'is_summary_late') {
+                    $bRaw = isset($before['is_summary_late']) ? (int) $before['is_summary_late'] : 0;
+                    $aRaw = isset($after['is_summary_late']) ? (int) $after['is_summary_late'] : 0;
+                    $bVal = $bRaw === 1 ? 'Có (trễ hạn)' : 'Không';
+                    $aVal = $aRaw === 1 ? 'Có (trễ hạn)' : 'Không';
+                } else {
+                    $bVal = isset($before[$key]) && trim((string) $before[$key]) !== '' ? trim((string) $before[$key]) : '—';
+                    $aVal = isset($after[$key]) && trim((string) $after[$key]) !== '' ? trim((string) $after[$key]) : '—';
+                }
+
+                if ($bVal !== $aVal) {
+                    $changes[] = array(
+                        'field'  => $key,
+                        'label'  => $label,
+                        'before' => $bVal,
+                        'after'  => $aVal,
+                    );
+                }
+            }
+
+            $logs[$i]['changes'] = $changes;
+        }
+
+        return $logs;
     }
 
     public function adminGradeHomework($sessionStudentId, array $input, $files = null, $reason = '')
@@ -175,35 +383,113 @@ class AdminReportService extends LmsService
         }
         $feedback = isset($input['teacher_feedback_text']) ? trim((string) $input['teacher_feedback_text']) : '';
         $attached = UserService::decodeJsonArray($row['teacher_feedback_files']);
+        $newUploadedPaths = array();
         if ($files !== null) {
-            $res = lms_save_files($files, 'feedback/admin/' . date('Ym', strtotime((string) $row['session_date'])));
+            $saveOpts = array(
+                'maxFiles' => 50,
+                'maxSize'  => 50 * 1024 * 1024,
+            );
+            if (PHP_SAPI === 'cli') {
+                $saveOpts['cli'] = true;
+            }
+            $res = lms_save_files($files, 'feedback/admin/' . date('Ym', strtotime((string) $row['session_date'])), $saveOpts);
             if (empty($res['ok'])) {
                 $this->addError('teacher_feedback_files', $res['error']);
                 return false;
             }
-            $attached = array_merge($attached, $res['paths']);
+            $newUploadedPaths = $res['paths'];
+            $attached = array_merge($attached, $newUploadedPaths);
             if (count($attached) > 50) {
+                lms_delete_uploaded_files($newUploadedPaths);
                 $this->addError('teacher_feedback_files', 'Tổng số file đính kèm không quá 50.');
                 return false;
             }
         }
         $before = $this->db->safeFetchOne('select * from db_lms_session_students where id = ? limit 1', array((int) $sessionStudentId));
         if (empty($before)) {
+            lms_delete_uploaded_files($newUploadedPaths);
             $this->addError('session_student_id', 'Bài nộp không tồn tại.');
             return false;
         }
         if (!empty($before['hw_graded_at']) && trim((string) $reason) === '') {
+            lms_delete_uploaded_files($newUploadedPaths);
             $this->addError('reason', 'Cần nhập lý do khi Admin ghi đè kết quả đã chấm.');
             return false;
         }
-        $ok = $this->db->update('db_lms_session_students', array(
-            'grade' => $grade,
-            'teacher_feedback_text' => $feedback !== '' ? $feedback : null,
-            'teacher_feedback_files' => $attached !== array() ? json_encode($attached, JSON_UNESCAPED_UNICODE) : null,
-            'hw_graded_at' => $this->now(),
-            'status' => 'approved',
-        ), 'id = ?', array((int) $sessionStudentId));
-        if (!$ok) {
+        $now        = $this->now();
+        $wasGraded  = !empty($before['hw_graded_at']);
+        // BTVN-09: Giữ nguyên hw_graded_at đầu tiên nếu đã chấm lượt 1
+        $hwGradedAt = $wasGraded ? (string) $before['hw_graded_at'] : $now;
+
+        $adminActorId = 0;
+        if (function_exists('lms_current_user')) {
+            $curUser = lms_current_user();
+            if (is_array($curUser) && !empty($curUser['id'])) {
+                $adminActorId = (int) $curUser['id'];
+            }
+        }
+        if ($adminActorId <= 0) {
+            $admRow = $this->db->safeFetchOne('select user_id from db_lms_admins order by user_id asc limit 1');
+            if (!empty($admRow['user_id'])) {
+                $adminActorId = (int) $admRow['user_id'];
+            } else {
+                $adminActorId = (int) $row['teacher_id'];
+            }
+        }
+
+        $entryFiles = $wasGraded ? $newUploadedPaths : $attached;
+        $ownsTx = !$this->db->inTransaction();
+        if ($ownsTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            (new SessionService($this->db))->seedLegacyHomeworkEntries($before, (int) $row['teacher_id']);
+
+            $ok = $this->db->update('db_lms_session_students', array(
+                'grade'                  => $grade,
+                'teacher_feedback_text'  => $feedback !== '' ? $feedback : null,
+                'teacher_feedback_files' => $attached !== array() ? json_encode($attached, JSON_UNESCAPED_UNICODE) : null,
+                'hw_graded_at'           => $hwGradedAt,
+                'status'                 => 'approved',
+            ), 'id = ?', array((int) $sessionStudentId));
+            if (!$ok) {
+                throw new \RuntimeException('Không thể cập nhật trạng thái chấm bài.');
+            }
+
+            $maxRow = $this->db->safeFetchOne(
+                'select max(round_no) as max_round from db_lms_homework_entries'
+                . ' where session_student_id = ? and entry_type = ?',
+                array((int) $sessionStudentId, 'feedback')
+            );
+            $nextRound = isset($maxRow['max_round']) && (int) $maxRow['max_round'] > 0
+                ? ((int) $maxRow['max_round'] + 1)
+                : 1;
+
+            $entryOk = $this->db->insert('db_lms_homework_entries', array(
+                'session_student_id' => (int) $sessionStudentId,
+                'session_id'         => (int) $row['session_id'],
+                'student_id'         => (int) $row['student_id'],
+                'author_user_id'     => $adminActorId,
+                'author_role'        => 'admin',
+                'entry_type'         => 'feedback',
+                'round_no'           => $nextRound,
+                'content'            => $feedback !== '' ? $feedback : null,
+                'files'              => $entryFiles !== array() ? json_encode($entryFiles, JSON_UNESCAPED_UNICODE) : null,
+                'created_at'         => $now,
+            ));
+            if (!$entryOk) {
+                throw new \RuntimeException('Không thể ghi lượt nhận xét của Admin.');
+            }
+
+            if ($ownsTx) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($ownsTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            lms_delete_uploaded_files($newUploadedPaths);
+            error_log('[LMS adminGradeHomework] ss=' . (int) $sessionStudentId . ': ' . $e->getMessage());
             $this->addError('system', 'Không thể lưu chấm bài.');
             return false;
         }

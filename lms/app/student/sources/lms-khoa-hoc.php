@@ -334,11 +334,15 @@ function lmkh_submit_hw()
     if (isset($_POST['remove_hw_files']) && is_array($_POST['remove_hw_files'])) {
         $opts['remove_files'] = $_POST['remove_hw_files'];
     }
+    if (isset($_POST['submission_text'])) {
+        $opts['submission_text'] = (string) $_POST['submission_text'];
+    }
 
+    $wasGraded = !empty($session['hw_graded_at']);
     $ok = $svc->submitHomework($sessionId, $studentId, $files, $replace, $opts);
 
     if ($ok) {
-        lms_flash('success', 'Đã lưu bài tập về nhà thành công.');
+        lms_flash('success', $wasGraded ? 'Đã gửi bài sửa bài tập về nhà thành công.' : 'Đã lưu bài tập về nhà thành công.');
     } else {
         $errors = $svc->errors();
         lms_flash('error', !empty($errors) ? reset($errors) : 'Không thể nộp bài tập về nhà.');

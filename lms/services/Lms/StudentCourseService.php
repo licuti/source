@@ -896,17 +896,20 @@ class StudentCourseService extends LmsService
             return false;
         }
 
-        // Không nộp được khi giáo viên đã chấm bài
-        if (!empty($session['hw_graded_at'])) {
-            $this->addError('session_id', 'Bài tập đã được giáo viên chấm, không thể nộp thêm hoặc thay đổi bài.');
-            return false;
-        }
-
         // Chỉ nộp được khi tới ngày học (mockup §13 L248)
         if (strcmp((string) $session['session_date'], date('Y-m-d')) > 0) {
             $this->addError('session_id', 'Buổi học chưa diễn ra. Bạn chỉ nộp được bài vào ngày học trở đi.');
             return false;
         }
+
+        // BTVN-09 (Phase 3): Mở khóa nộp lại bài sửa nhiều đợt sau khi GV đã chấm lượt đầu.
+        // - Trước khi GV chấm lượt đầu (hw_graded_at IS NULL): cho cập nhật/gộp/xoá file lượt 1 như cũ.
+        // - Sau khi GV đã chấm lượt đầu (hw_graded_at IS NOT NULL): tạo đợt bài sửa mới (round_no >= 2),
+        //   giữ nguyên lịch sử đợt cũ và KHÔNG thay đổi hw_submitted_at / hw_submission_status / hw_graded_at.
+        $isRevisionAfterGraded = !empty($session['hw_graded_at']);
+        $submissionText = isset($opts['submission_text'])
+            ? trim((string) $opts['submission_text'])
+            : (isset($opts['content']) ? trim((string) $opts['content']) : '');
 
         $removeList = isset($opts['remove_files']) && is_array($opts['remove_files'])
             ? $opts['remove_files']
@@ -916,7 +919,11 @@ class StudentCourseService extends LmsService
             ? $session['hw_submission_files']
             : array();
 
-        if ($replaceFiles) {
+        if ($isRevisionAfterGraded) {
+            // Bài sửa đợt mới: không xoá tệp thuộc các lượt lịch sử cũ
+            $existing = array();
+            $toRemove = array();
+        } elseif ($replaceFiles) {
             $existing = array();
             $toRemove = $currentFiles;
         } else {
@@ -934,7 +941,7 @@ class StudentCourseService extends LmsService
         // Đếm file mới hợp lệ để check trước khi lưu (tránh file mồ côi)
         $newCount = ($files !== null && is_array($files)) ? $this->countUploadedFiles($files) : 0;
 
-        if (count($existing) + $newCount === 0) {
+        if (count($existing) + $newCount === 0 && $submissionText === '') {
             $this->addError('hw_files', 'Vui lòng chọn ít nhất 1 file bài làm.');
             return false;
         }
@@ -963,73 +970,175 @@ class StudentCourseService extends LmsService
                 $this->addError('hw_files', $res['error'] !== '' ? $res['error'] : 'Không lưu được file bài làm.');
                 return false;
             }
-            if ($res['paths'] === array()) {
+            if ($res['paths'] === array() && count($existing) === 0 && $submissionText === '') {
                 $this->addError('hw_files', 'Vui lòng chọn ít nhất 1 file bài làm.');
                 return false;
             }
             $newPaths = $res['paths'];
         }
 
-        // Xoá các file cũ đã bị đánh dấu xoá khỏi disk
-        if (!empty($toRemove)) {
-            $uploadBase = lms_upload_dir();
-            if ($uploadBase !== null) {
-                foreach ($toRemove as $item) {
-                    $itemStr = (string) $item;
-                    if (strpos($itemStr, '..') === false && strpos($itemStr, 'hw/') === 0) {
-                        $fullPath = $uploadBase . '/' . ltrim($itemStr, '/\\');
-                        if (is_file($fullPath)) {
-                            @unlink($fullPath);
-                        }
+        $all = array_merge($existing, $newPaths);
+        $now = $this->now();
+        $deadline = $this->hwDeadline($session);
+        $ssId = isset($session['ss_id']) ? (int) $session['ss_id'] : 0;
+        $before = null;
+        $roundNo = 1;
+
+        $ownsTx = !$this->db->inTransaction();
+        if ($ownsTx) {
+            $this->db->beginTransaction();
+        }
+        try {
+            // Đảm bảo có row session_students
+            if ($ssId <= 0) {
+                $okIns = $this->db->insert('db_lms_session_students', array(
+                    'session_id' => $sessionId,
+                    'student_id' => $studentId,
+                    'status'     => 'not_submitted',
+                ));
+                if (!$okIns) {
+                    throw new \RuntimeException('Không thể khởi tạo bản ghi bài nộp.');
+                }
+                $ssId = (int) $this->db->insertId;
+            }
+
+            $before = $this->db->safeFetchOne(
+                'select * from db_lms_session_students where id = ? limit 1',
+                array($ssId)
+            );
+            if (empty($before)) {
+                throw new \RuntimeException('Không tìm thấy bản ghi bài nộp.');
+            }
+
+            if ($isRevisionAfterGraded) {
+                // Đảm bảo lượt 1 lịch sử đã có trong db_lms_homework_entries trước khi chèn đợt bài sửa
+                $this->seedLegacyEntriesIfMissing($before, $session);
+
+                $maxRow = $this->db->safeFetchOne(
+                    'select max(round_no) as max_round from db_lms_homework_entries'
+                    . ' where session_student_id = ? and entry_type = ?',
+                    array($ssId, 'submission')
+                );
+                $maxRound = isset($maxRow['max_round']) ? (int) $maxRow['max_round'] : 1;
+                $roundNo = max(1, $maxRound) + 1;
+
+                $entryOk = $this->db->insert('db_lms_homework_entries', array(
+                    'session_student_id' => $ssId,
+                    'session_id'         => $sessionId,
+                    'student_id'         => $studentId,
+                    'author_user_id'     => $studentId,
+                    'author_role'        => 'student',
+                    'entry_type'         => 'submission',
+                    'round_no'           => $roundNo,
+                    'content'            => $submissionText !== '' ? $submissionText : null,
+                    'files'              => $newPaths !== array() ? json_encode($newPaths, JSON_UNESCAPED_UNICODE) : null,
+                    'created_at'         => $now,
+                ));
+                if (!$entryOk) {
+                    throw new \RuntimeException('Không thể lưu lượt bài sửa.');
+                }
+
+                // Giữ nguyên hw_submitted_at, hw_submission_status, hw_graded_at, is_graded_late của lượt đầu
+                $updateData = array('status' => 'submitted');
+                if ($newPaths !== array()) {
+                    $updateData['hw_submission_files'] = json_encode($newPaths, JSON_UNESCAPED_UNICODE);
+                }
+                $okUp = $this->db->update('db_lms_session_students', $updateData, 'id = ?', array($ssId));
+                if (!$okUp) {
+                    throw new \RuntimeException('Không thể cập nhật trạng thái bài sửa.');
+                }
+            } else {
+                $status = ($deadline !== null && strcmp($now, $deadline) <= 0)
+                    ? 'submitted_on_time'
+                    : 'submitted_late';
+
+                $okUp = $this->db->update('db_lms_session_students', array(
+                    'hw_submission_files'  => $all !== array() ? json_encode($all, JSON_UNESCAPED_UNICODE) : null,
+                    'hw_submitted_at'      => $now,
+                    'hw_submission_status' => $status,
+                    'status'               => 'submitted',
+                ), 'id = ?', array($ssId));
+                if (!$okUp) {
+                    throw new \RuntimeException('Không thể ghi nhận bài nộp.');
+                }
+
+                // Đồng bộ lượt 1 vào db_lms_homework_entries
+                $existingEntry = $this->db->safeFetchOne(
+                    'select id, content from db_lms_homework_entries'
+                    . ' where session_student_id = ? and entry_type = ? and round_no = 1'
+                    . ' order by id desc limit 1',
+                    array($ssId, 'submission')
+                );
+                if (!empty($existingEntry)) {
+                    $entryData = array(
+                        'files'      => $all !== array() ? json_encode($all, JSON_UNESCAPED_UNICODE) : null,
+                        'updated_at' => $now,
+                    );
+                    if (array_key_exists('submission_text', $opts) || array_key_exists('content', $opts)) {
+                        $entryData['content'] = $submissionText !== '' ? $submissionText : null;
+                    }
+                    $eOk = $this->db->update('db_lms_homework_entries', $entryData, 'id = ?', array((int) $existingEntry['id']));
+                    if (!$eOk) {
+                        throw new \RuntimeException('Không thể cập nhật lượt bài nộp đầu tiên.');
+                    }
+                } else {
+                    $eOk = $this->db->insert('db_lms_homework_entries', array(
+                        'session_student_id' => $ssId,
+                        'session_id'         => $sessionId,
+                        'student_id'         => $studentId,
+                        'author_user_id'     => $studentId,
+                        'author_role'        => 'student',
+                        'entry_type'         => 'submission',
+                        'round_no'           => 1,
+                        'content'            => $submissionText !== '' ? $submissionText : null,
+                        'files'              => $all !== array() ? json_encode($all, JSON_UNESCAPED_UNICODE) : null,
+                        'created_at'         => $now,
+                    ));
+                    if (!$eOk) {
+                        throw new \RuntimeException('Không thể lưu lượt bài nộp đầu tiên.');
                     }
                 }
             }
-        }
 
-        $all = array_merge($existing, $newPaths);
-
-        // Đảm bảo có row session_students
-        $ssId = isset($session['ss_id']) ? (int) $session['ss_id'] : 0;
-        if ($ssId <= 0) {
-            $ok = $this->db->insert('db_lms_session_students', array(
-                'session_id' => $sessionId,
-                'student_id' => $studentId,
-                'status'     => 'not_submitted',
-            ));
-            if (!$ok) {
-                $this->addError('system', 'Không thể ghi nhận bài nộp. Vui lòng thử lại.');
-                return false;
+            if ($ownsTx) {
+                $this->db->commit();
             }
-            $ssId = (int) $this->db->insertId;
-        }
-
-        $deadline = $this->hwDeadline($session);
-        $now = $this->now();
-        $status = ($deadline !== null && strcmp($now, $deadline) <= 0)
-            ? 'submitted_on_time'
-            : 'submitted_late';
-
-        $before = $this->db->safeFetchOne(
-            'select * from db_lms_session_students where id = ? limit 1',
-            array($ssId)
-        );
-
-        $ok = $this->db->update('db_lms_session_students', array(
-            'hw_submission_files'  => json_encode($all, JSON_UNESCAPED_UNICODE),
-            'hw_submitted_at'      => $now,
-            'hw_submission_status' => $status,
-            'status'               => 'submitted',
-        ), 'id = ?', array($ssId));
-        if (!$ok) {
+        } catch (\Throwable $e) {
+            if ($ownsTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            lms_delete_uploaded_files($newPaths);
+            error_log('[LMS submitHomework] session=' . $sessionId . ': ' . $e->getMessage());
             $this->addError('system', 'Không thể ghi nhận bài nộp. Vui lòng thử lại.');
             return false;
+        }
+
+        // Chỉ xoá tệp cũ bị đánh dấu xoá SAU khi DB commit thành công
+        if (!empty($toRemove)) {
+            $safeToRemove = array();
+            foreach ($toRemove as $item) {
+                $itemStr = (string) $item;
+                if (strpos($itemStr, '..') === false && strpos($itemStr, 'hw/') === 0) {
+                    $safeToRemove[] = $itemStr;
+                }
+            }
+            if (!empty($safeToRemove)) {
+                lms_delete_uploaded_files($safeToRemove);
+            }
         }
 
         $after = $this->db->safeFetchOne(
             'select * from db_lms_session_students where id = ? limit 1',
             array($ssId)
         );
-        $this->audit('submit_homework', 'session_students', $ssId, $before, $after, 'student');
+        $this->audit(
+            $isRevisionAfterGraded ? 'submit_homework_revision' : 'submit_homework',
+            'session_students',
+            $ssId,
+            $before,
+            $after,
+            'student'
+        );
 
         // Gửi thông báo chuông cho giáo viên phụ trách
         $teacherId = isset($session['teacher_id']) && (int) $session['teacher_id'] > 0
@@ -1044,10 +1153,15 @@ class StudentCourseService extends LmsService
             $studentName = !empty($stRow['full_name']) ? (string) $stRow['full_name'] : 'Học viên';
             $classCode = isset($session['class_code']) ? (string) $session['class_code'] : '';
             $sessDate = date('d/m/Y', strtotime((string) $session['session_date']));
-            $isUpdate = !empty($before['hw_submitted_at']);
-            $actionText = $isUpdate ? 'cập nhật' : 'nộp';
-            $title = 'Học viên ' . $actionText . ' BTVN: ' . $classCode . ' - ' . $studentName;
-            $msg = 'Học viên ' . $studentName . ' đã ' . $actionText . ' bài tập về nhà buổi học ngày ' . $sessDate . '.';
+            if ($isRevisionAfterGraded) {
+                $title = 'Học viên nộp bài sửa BTVN (Lần ' . $roundNo . '): ' . $classCode . ' - ' . $studentName;
+                $msg   = 'Học viên ' . $studentName . ' đã nộp bài sửa BTVN (Lần ' . $roundNo . ') buổi học ngày ' . $sessDate . '.';
+            } else {
+                $isUpdate = !empty($before['hw_submitted_at']);
+                $actionText = $isUpdate ? 'cập nhật' : 'nộp';
+                $title = 'Học viên ' . $actionText . ' BTVN: ' . $classCode . ' - ' . $studentName;
+                $msg   = 'Học viên ' . $studentName . ' đã ' . $actionText . ' bài tập về nhà buổi học ngày ' . $sessDate . '.';
+            }
             $linkUrl = function_exists('lms_url_to')
                 ? lms_url_to('teacher', 'lms-lich-day', 'buoi', array('id' => $sessionId))
                 : '/lms/teacher/lms-lich-day/buoi?id=' . $sessionId;
@@ -1060,6 +1174,83 @@ class StudentCourseService extends LmsService
         }
 
         return true;
+    }
+
+    /**
+     * Đảm bảo lượt 1 (submission / feedback) đã tồn tại trong db_lms_homework_entries
+     * đối với dữ liệu cũ hoặc bản ghi được tạo trực tiếp trên db_lms_session_students.
+     *
+     * @param array $ssRow
+     * @param array $session
+     * @return void
+     */
+    protected function seedLegacyEntriesIfMissing(array $ssRow, array $session)
+    {
+        $ssId = (int) $ssRow['id'];
+        if ($ssId <= 0) {
+            return;
+        }
+        $hasSub = (int) $this->db->count(
+            'db_lms_homework_entries',
+            'session_student_id = ? and entry_type = ?',
+            array($ssId, 'submission')
+        );
+        if ($hasSub === 0 && !empty($ssRow['hw_submitted_at'])) {
+            $this->db->insert('db_lms_homework_entries', array(
+                'session_student_id' => $ssId,
+                'session_id'         => (int) $ssRow['session_id'],
+                'student_id'         => (int) $ssRow['student_id'],
+                'author_user_id'     => (int) $ssRow['student_id'],
+                'author_role'        => 'student',
+                'entry_type'         => 'submission',
+                'round_no'           => 1,
+                'content'            => null,
+                'files'              => !empty($ssRow['hw_submission_files']) ? (string) $ssRow['hw_submission_files'] : null,
+                'created_at'         => (string) $ssRow['hw_submitted_at'],
+            ));
+        }
+
+        $hasFb = (int) $this->db->count(
+            'db_lms_homework_entries',
+            'session_student_id = ? and entry_type = ?',
+            array($ssId, 'feedback')
+        );
+        if ($hasFb === 0 && !empty($ssRow['hw_graded_at'])) {
+            $teacherId = isset($session['teacher_id']) ? (int) $session['teacher_id'] : 0;
+            if ($teacherId <= 0) {
+                $sRow = $this->db->safeFetchOne('select teacher_id from db_lms_sessions where id = ? limit 1', array((int) $ssRow['session_id']));
+                $teacherId = !empty($sRow['teacher_id']) ? (int) $sRow['teacher_id'] : (int) $ssRow['student_id'];
+            }
+            $this->db->insert('db_lms_homework_entries', array(
+                'session_student_id' => $ssId,
+                'session_id'         => (int) $ssRow['session_id'],
+                'student_id'         => (int) $ssRow['student_id'],
+                'author_user_id'     => $teacherId,
+                'author_role'        => 'teacher',
+                'entry_type'         => 'feedback',
+                'round_no'           => 1,
+                'content'            => isset($ssRow['teacher_feedback_text']) ? $ssRow['teacher_feedback_text'] : null,
+                'files'              => !empty($ssRow['teacher_feedback_files']) ? (string) $ssRow['teacher_feedback_files'] : null,
+                'created_at'         => (string) $ssRow['hw_graded_at'],
+            ));
+        }
+    }
+
+    /**
+     * Lấy danh sách luồng trao đổi BTVN (Thread) của học viên trong 1 buổi học (BTVN-09).
+     * Row-level: chỉ trả dữ liệu nếu buổi thuộc lớp học viên đang học.
+     *
+     * @param int $sessionId
+     * @param int $studentId
+     * @return array
+     */
+    public function listHomeworkEntries($sessionId, $studentId)
+    {
+        $session = $this->getSessionForStudent($sessionId, $studentId);
+        if ($session === null) {
+            return array();
+        }
+        return (new SessionService($this->db))->listHomeworkEntries((int) $sessionId, (int) $studentId);
     }
 
     /**

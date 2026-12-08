@@ -132,8 +132,13 @@ class ClassService extends LmsService
                 'total_sessions'     => $fields['total_sessions'],
                 'remaining_sessions' => $fields['total_sessions'],
                 'hw_deadline_time'   => $fields['hw_deadline_time'],
+                'hw_deadline_ticks'  => $fields['hw_deadline_ticks'],
                 'hw_check_hours'     => $fields['hw_check_hours'],
+                'hw_check_mode'      => $fields['hw_check_mode'],
+                'hw_check_time'      => $fields['hw_check_time'],
+                'hw_check_ticks'     => $fields['hw_check_ticks'],
                 'test_grace_hours'   => $fields['test_grace_hours'],
+                'test_grace_ticks'   => $fields['test_grace_ticks'],
                 'status'             => isset($data['status']) && $data['status'] === 'arranging' ? 'arranging' : 'active',
                 'start_date'         => $fields['start_date'],
                 'expected_end_date'  => $expectedEndDate,
@@ -300,6 +305,32 @@ class ClassService extends LmsService
                 ? (int) $before['test_grace_hours']
                 : 72;
         }
+        if (!isset($data['hw_deadline_ticks']) && !isset($data['hw_penalty_ticks'])) {
+            $fields['hw_deadline_ticks'] = isset($before['hw_deadline_ticks'])
+                ? (int) $before['hw_deadline_ticks']
+                : 1;
+        }
+        if (!isset($data['hw_check_ticks']) && !isset($data['hw_check_penalty_ticks'])) {
+            $fields['hw_check_ticks'] = isset($before['hw_check_ticks'])
+                ? (int) $before['hw_check_ticks']
+                : 1;
+        }
+        if (!isset($data['test_grace_ticks']) && !isset($data['test_penalty_ticks'])) {
+            $fields['test_grace_ticks'] = isset($before['test_grace_ticks'])
+                ? (int) $before['test_grace_ticks']
+                : 1;
+        }
+        if (!isset($data['hw_check_mode']) && !isset($data['hw_check_enabled']) && !isset($data['hw_check_hours'])) {
+            $fields['hw_check_mode'] = !empty($before['hw_check_mode'])
+                ? (string) $before['hw_check_mode']
+                : ($classType === 'one_on_one' ? 'before_next_session' : 'hours_after_submit');
+            $fields['hw_check_hours'] = isset($before['hw_check_hours']) ? (int) $before['hw_check_hours'] : 24;
+        }
+        if (!isset($data['hw_check_time'])) {
+            $fields['hw_check_time'] = !empty($before['hw_check_time'])
+                ? (string) $before['hw_check_time']
+                : '00:00:00';
+        }
 
         // max_classes: chỉ check GV mới (không check lại GV cũ)
         if ($teacherId !== (int) $before['teacher_id']) {
@@ -387,8 +418,13 @@ class ClassService extends LmsService
                 'total_sessions'     => $fields['total_sessions'],
                 'remaining_sessions' => $remaining,
                 'hw_deadline_time'   => $fields['hw_deadline_time'],
+                'hw_deadline_ticks'  => $fields['hw_deadline_ticks'],
                 'hw_check_hours'     => $fields['hw_check_hours'],
+                'hw_check_mode'      => $fields['hw_check_mode'],
+                'hw_check_time'      => $fields['hw_check_time'],
+                'hw_check_ticks'     => $fields['hw_check_ticks'],
                 'test_grace_hours'   => $fields['test_grace_hours'],
+                'test_grace_ticks'   => $fields['test_grace_ticks'],
                 'start_date'         => $fields['start_date'],
                 'expected_end_date'  => $classEndDate,
             ), 'id = ?', array($classId));
@@ -480,8 +516,13 @@ class ClassService extends LmsService
                     'total_sessions' => $cycTotal,
                     'remaining_sessions' => $cycRemaining,
                     'hw_deadline_time' => $fields['hw_deadline_time'],
+                    'hw_deadline_ticks' => $fields['hw_deadline_ticks'],
                     'hw_check_hours' => $fields['hw_check_hours'],
+                    'hw_check_mode' => $fields['hw_check_mode'],
+                    'hw_check_time' => $fields['hw_check_time'],
+                    'hw_check_ticks' => $fields['hw_check_ticks'],
                     'test_grace_hours' => $fields['test_grace_hours'],
+                    'test_grace_ticks' => $fields['test_grace_ticks'],
                     'start_date' => $cycStartDate,
                     'expected_end_date' => $cycEndDate,
                 ), 'id = ?', array($activeCycleId));
@@ -696,7 +737,7 @@ class ClassService extends LmsService
         $row = $this->db->safeFetchOne(
             'select c.id, c.class_code, c.program_id, c.subject_id, c.teacher_id, c.class_type,'
             . ' c.name, c.price_per_session, c.teacher_percentage, c.total_sessions, c.remaining_sessions,'
-            . ' c.hw_deadline_time, c.hw_check_hours, c.test_grace_hours, c.status, c.start_date, c.created_at,'
+            . ' c.hw_deadline_time, c.hw_deadline_ticks, c.hw_check_hours, c.hw_check_mode, c.hw_check_time, c.hw_check_ticks, c.test_grace_hours, c.test_grace_ticks, c.status, c.start_date, c.created_at,'
             . ' p.name as program_name, s.name as subject_name,'
             . ' t.teacher_code, t.full_name as teacher_name, t.service_fee_percentage, t.max_classes'
             . ' from db_lms_classes c'
@@ -1432,13 +1473,61 @@ class ClassService extends LmsService
             $hwDeadline = null;
         }
 
-        // Hạn check BTVN (cho phép tắt: hw_check_enabled = 0 -> 0 giờ)
-        $hwCheckEnabled = isset($data['hw_check_enabled'])
-            ? ((string) $data['hw_check_enabled'] === '1' || $data['hw_check_enabled'] === true || $data['hw_check_enabled'] === 1)
-            : (isset($data['hw_check_hours']) && (int) $data['hw_check_hours'] > 0);
+        // Số tick phạt hạn giao BTVN (0..20)
+        $rawHwDeadlineTicks = isset($data['hw_deadline_ticks'])
+            ? $data['hw_deadline_ticks']
+            : (isset($data['hw_penalty_ticks']) ? $data['hw_penalty_ticks'] : 1);
+        $hwDeadlineTicks = (string) $rawHwDeadlineTicks !== '' ? (int) $rawHwDeadlineTicks : 1;
+        if ($hwDeadlineTicks < 0 || $hwDeadlineTicks > 20) {
+            $this->addError('hw_deadline_ticks', 'Số tick phạt hạn giao BTVN phải từ 0 đến 20.');
+            $hasError = true;
+            $hwDeadlineTicks = 1;
+        }
 
-        $hwCheckHours = 0;
-        if ($hwCheckEnabled) {
+        // Hạn check BTVN (BTVN-08: before_next_session cho lớp 1-1 / hours_after_submit cho lớp nhóm / disabled)
+        $validCheckModes = array('before_next_session', 'hours_after_submit', 'disabled');
+        $defaultCheckMode = ($classType === 'one_on_one') ? 'before_next_session' : 'hours_after_submit';
+
+        $hasExplicitCheckEnabled = isset($data['hw_check_enabled']);
+        $hwCheckEnabledFlag = $hasExplicitCheckEnabled
+            ? ((string) $data['hw_check_enabled'] === '1' || $data['hw_check_enabled'] === true || $data['hw_check_enabled'] === 1)
+            : null;
+
+        if ($hasExplicitCheckEnabled && !$hwCheckEnabledFlag) {
+            $hwCheckMode = 'disabled';
+        } elseif (isset($data['hw_check_mode']) && in_array(trim((string) $data['hw_check_mode']), $validCheckModes, true)) {
+            $hwCheckMode = trim((string) $data['hw_check_mode']);
+        } elseif ($hasExplicitCheckEnabled && $hwCheckEnabledFlag) {
+            $hwCheckMode = $defaultCheckMode;
+        } elseif (isset($data['hw_check_hours'])) {
+            $hwCheckMode = ((int) $data['hw_check_hours'] > 0) ? 'hours_after_submit' : 'disabled';
+        } else {
+            $hwCheckMode = $defaultCheckMode;
+        }
+
+        $hwCheckHours = 24;
+        $hwCheckTime  = '00:00:00';
+        if ($hwCheckMode === 'disabled') {
+            $hwCheckHours = 0;
+            $hwCheckTime  = '00:00:00';
+        } elseif ($hwCheckMode === 'before_next_session') {
+            $rawCheckTime = isset($data['hw_check_time']) ? trim((string) $data['hw_check_time']) : '00:00';
+            if (preg_match('/^(\d{2}:\d{2}):\d{2}$/', $rawCheckTime, $tm)) {
+                $rawCheckTime = $tm[1];
+            }
+            $rawCheckTime = $rawCheckTime !== '' ? $rawCheckTime : '00:00';
+            if (!\Lms\UserService::isValidTime($rawCheckTime)) {
+                $this->addError('hw_check_time', 'Giờ hạn check BTVN sai định dạng (HH:MM).');
+                $hasError = true;
+                $hwCheckTime = '00:00:00';
+            } else {
+                $hwCheckTime = $rawCheckTime . ':00';
+            }
+            $rawHours = isset($data['hw_check_hours']) && trim((string) $data['hw_check_hours']) !== ''
+                ? (int) $data['hw_check_hours']
+                : 24;
+            $hwCheckHours = ($rawHours > 0 && $rawHours <= 720) ? $rawHours : 24;
+        } else {
             $rawHours = isset($data['hw_check_hours']) && trim((string) $data['hw_check_hours']) !== ''
                 ? (int) $data['hw_check_hours']
                 : 24;
@@ -1447,8 +1536,26 @@ class ClassService extends LmsService
                 $this->addError('hw_check_hours', 'Hạn check BTVN phải từ 0 đến 720 giờ.');
                 $hasError = true;
             }
-        } else {
-            $hwCheckHours = 0;
+            if (isset($data['hw_check_time']) && trim((string) $data['hw_check_time']) !== '') {
+                $rawCheckTime = trim((string) $data['hw_check_time']);
+                if (preg_match('/^(\d{2}:\d{2}):\d{2}$/', $rawCheckTime, $tm)) {
+                    $rawCheckTime = $tm[1];
+                }
+                if (\Lms\UserService::isValidTime($rawCheckTime)) {
+                    $hwCheckTime = $rawCheckTime . ':00';
+                }
+            }
+        }
+
+        // Số tick phạt hạn check BTVN (0..20)
+        $rawHwCheckTicks = isset($data['hw_check_ticks'])
+            ? $data['hw_check_ticks']
+            : (isset($data['hw_check_penalty_ticks']) ? $data['hw_check_penalty_ticks'] : 1);
+        $hwCheckTicks = (string) $rawHwCheckTicks !== '' ? (int) $rawHwCheckTicks : 1;
+        if ($hwCheckTicks < 0 || $hwCheckTicks > 20) {
+            $this->addError('hw_check_ticks', 'Số tick phạt hạn check BTVN phải từ 0 đến 20.');
+            $hasError = true;
+            $hwCheckTicks = 1;
         }
 
         // Hạn chấm test/minitest (cho phép tắt: test_grace_enabled = 0 -> 0 giờ)
@@ -1468,6 +1575,17 @@ class ClassService extends LmsService
             }
         } else {
             $testGraceHours = 0;
+        }
+
+        // Số tick phạt hạn chấm test (0..20)
+        $rawTestGraceTicks = isset($data['test_grace_ticks'])
+            ? $data['test_grace_ticks']
+            : (isset($data['test_penalty_ticks']) ? $data['test_penalty_ticks'] : 1);
+        $testGraceTicks = (string) $rawTestGraceTicks !== '' ? (int) $rawTestGraceTicks : 1;
+        if ($testGraceTicks < 0 || $testGraceTicks > 20) {
+            $this->addError('test_grace_ticks', 'Số tick phạt hạn chấm test phải từ 0 đến 20.');
+            $hasError = true;
+            $testGraceTicks = 1;
         }
 
         // Chuyên đề được chọn (không ràng buộc Danh mục/Chương trình; chỉ cần tồn tại)
@@ -1567,8 +1685,13 @@ class ClassService extends LmsService
             'teacher_percentage' => $teacherPercentage,
             'total_sessions'     => $totalSessions,
             'hw_deadline_time'   => $hwDeadline,
+            'hw_deadline_ticks'  => $hwDeadlineTicks,
             'hw_check_hours'     => $hwCheckHours,
+            'hw_check_mode'      => $hwCheckMode,
+            'hw_check_time'      => $hwCheckTime,
+            'hw_check_ticks'     => $hwCheckTicks,
             'test_grace_hours'   => $testGraceHours,
+            'test_grace_ticks'   => $testGraceTicks,
             'start_date'         => $startDate,
             'schedules'          => $schedules,
             'student_ids'        => $studentIds,

@@ -481,6 +481,7 @@ if (!function_exists('lvp_render_scan_rule_row')) {
                     <!-- PHẦN 2: Chỉnh sửa quy chế quét thời hạn lớp 1-1 -->
                     <form method="post" action="<?= e(lms_url($alias, 'luu-quy-che-quet')) ?>" class="mb-4 pb-4 border-bottom">
                         <input type="hidden" name="csrf_token" value="<?= e(lms_csrf_token()) ?>">
+                        <input type="hidden" name="hw_check_mode" value="before_next_session">
                         <?php lms_component('form/input', array(
                             'name'  => 'scope',
                             'type'  => 'hidden',
@@ -511,10 +512,10 @@ if (!function_exists('lvp_render_scan_rule_row')) {
                             'label'          => 'Hạn check BTVN',
                             'switch_name'    => 'hw_check_enabled',
                             'switch_checked' => !empty($oneOnOneRules['hw_check_enabled']),
-                            'input_type'     => 'number',
-                            'input_name'     => 'hw_check_hours',
-                            'input_value'    => (int) ($oneOnOneRules['hw_check_hours'] ?? 0),
-                            'unit_text'      => 'giờ trước buổi tiếp theo',
+                            'input_type'     => 'time',
+                            'input_name'     => 'hw_check_time',
+                            'input_value'    => !empty($oneOnOneRules['hw_check_time']) ? substr((string) $oneOnOneRules['hw_check_time'], 0, 5) : '00:00',
+                            'unit_text'      => 'trước buổi tiếp theo',
                             'tick_name'      => 'hw_check_ticks',
                             'tick_value'     => (int) ($oneOnOneRules['hw_check_ticks'] ?? 1),
                             'hint'           => '*Chỉ áp dụng nếu học sinh có nộp BTVN trước deadline GV giao.',
@@ -548,6 +549,7 @@ if (!function_exists('lvp_render_scan_rule_row')) {
                     <!-- PHẦN 3: Chỉnh sửa quy chế quét thời hạn lớp đông người -->
                     <form method="post" action="<?= e(lms_url($alias, 'luu-quy-che-quet')) ?>">
                         <input type="hidden" name="csrf_token" value="<?= e(lms_csrf_token()) ?>">
+                        <input type="hidden" name="hw_check_mode" value="hours_after_submit">
                         <?php lms_component('form/input', array(
                             'name'  => 'scope',
                             'type'  => 'hidden',
@@ -581,7 +583,7 @@ if (!function_exists('lvp_render_scan_rule_row')) {
                             'input_type'     => 'number',
                             'input_name'     => 'hw_check_hours',
                             'input_value'    => (int) ($groupRules['hw_check_hours'] ?? 24),
-                            'unit_text'      => 'giờ trước buổi tiếp theo',
+                            'unit_text'      => 'giờ kể từ khi hs nộp bài',
                             'tick_name'      => 'hw_check_ticks',
                             'tick_value'     => (int) ($groupRules['hw_check_ticks'] ?? 1),
                             'hint'           => '*Chỉ áp dụng nếu học sinh có nộp BTVN trước deadline GV giao.',

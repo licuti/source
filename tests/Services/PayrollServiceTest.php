@@ -639,6 +639,50 @@ class PayrollServiceTest extends LmsTestCase
         $this->assertSame('2026-09-05', $items[0]['transaction_date']);
     }
 
+    public function testTransactionsByRange_ReturnsClassCodeAndStudentLabels()
+    {
+        $sessionId = $this->createSession('2026-09-10', 'finished');
+        $this->db->insert('db_lms_session_students', array(
+            'session_id' => $sessionId,
+            'student_id' => $this->studentId,
+            'hw_submission_status' => 'not_submitted',
+        ));
+        $this->db->insert('db_lms_transactions', array(
+            'teacher_id'       => $this->teacherId,
+            'session_id'       => $sessionId,
+            'amount'           => 240000,
+            'type'             => 'salary_session',
+            'transaction_date' => '2026-09-10',
+            'period_month'     => '2026-09',
+            'status'           => 'draft',
+        ));
+
+        // Buổi khác không có bản ghi session_students → fallback sang db_lms_class_students active
+        $this->db->insert('db_lms_class_students', array(
+            'class_id'   => $this->classId,
+            'student_id' => $this->studentId,
+            'status'     => 'active',
+        ));
+        $sessionFallbackId = $this->createSession('2026-09-12', 'finished');
+        $this->db->insert('db_lms_transactions', array(
+            'teacher_id'       => $this->teacherId,
+            'session_id'       => $sessionFallbackId,
+            'amount'           => 240000,
+            'type'             => 'salary_session',
+            'transaction_date' => '2026-09-12',
+            'period_month'     => '2026-09',
+            'status'           => 'draft',
+        ));
+
+        $items = $this->svc->transactionsByRange($this->teacherId, '2026-09-01', '2026-09-30');
+
+        $this->assertCount(2, $items);
+        $this->assertSame('PAY01', $items[0]['class_code']);
+        $this->assertSame('PS001 - HV PS001', $items[0]['student_labels']);
+        $this->assertSame('PAY01', $items[1]['class_code']);
+        $this->assertSame('PS001 - HV PS001', $items[1]['student_labels']);
+    }
+
     public function testAllFeeSummaries_AggregatesEachTeacherInRange()
     {
         $this->db->insert('db_lms_transactions', array(
@@ -1027,5 +1071,56 @@ class PayrollServiceTest extends LmsTestCase
         $this->assertSame(2, $exitCode2, 'Worker phải fail-closed khi thiếu tham số và thiếu LMS_TEST_DB. err=' . $err2);
         $this->assertStringContainsString('SAFETY VIOLATION', $err2);
         $this->assertSame('', trim((string) $out2));
+    }
+
+    /**
+     * BTVN-09 (Phase 3): Buổi học đã được GV chấm lượt 1 (hw_graded_at IS NOT NULL)
+     * rồi HV nộp bài sửa đợt 2 (status = 'submitted') KHÔNG được treo lương GV.
+     * Ngược lại, buổi có bài nộp lượt 1 chưa chấm (hw_graded_at IS NULL) vẫn bị chặn.
+     */
+    public function testRevisionSubmissionAfterFirstGradingDoesNotHoldTeacherPayroll()
+    {
+        // Buổi 1: đã chấm lượt 1 xong, sau đó HV nộp bài sửa đợt 2 (status='submitted', hw_graded_at IS NOT NULL) -> ĐƯỢC TÍNH LƯƠNG
+        $sessRevision = $this->createSession('2026-11-05', 'finished');
+        $this->db->insert('db_lms_session_students', array(
+            'session_id'           => $sessRevision,
+            'student_id'           => $this->studentId,
+            'hw_submitted_at'      => '2026-11-06 09:00:00',
+            'hw_submission_status' => 'submitted_on_time',
+            'hw_graded_at'         => '2026-11-06 15:00:00',
+            'status'               => 'submitted',
+        ));
+
+        // Buổi 2: HV nộp lượt 1, GV CHƯA chấm (status='submitted', hw_graded_at IS NULL) -> VẪN CHẶN LƯƠNG
+        $sessUngraded = $this->createSession('2026-11-08', 'finished');
+        $this->db->insert('db_lms_session_students', array(
+            'session_id'           => $sessUngraded,
+            'student_id'           => $this->studentId,
+            'hw_submitted_at'      => '2026-11-09 09:00:00',
+            'hw_submission_status' => 'submitted_on_time',
+            'hw_graded_at'         => null,
+            'status'               => 'submitted',
+        ));
+
+        // 1. Kiểm tra closeMonth() (dry-run): chỉ tính buổi đã chấm lượt 1 (240k = 500k * 48%)
+        $stats = $this->svc->closeMonth($this->teacherId, '2026-11', true);
+        $this->assertSame(1, (int) $stats['sessions_payable']);
+        $this->assertSame(240000.0, (float) $stats['salary']);
+
+        // 2. Kiểm tra syncPayableSessionsForRange(): chỉ đồng bộ lương buổi đã chấm lượt 1, vẫn giữ lại buổi chưa chấm lượt 1
+        $sync = $this->svc->syncPayableSessionsForRange(array($this->teacherId), '2026-11-01', '2026-11-30');
+        $this->assertSame(1, (int) $sync['synced_count']);
+        $this->assertSame(240000.0, (float) $sync['synced_amount']);
+
+        $this->assertSame(
+            1,
+            (int) $this->db->count('db_lms_transactions', 'teacher_id = ? and session_id = ? and type = ?', array($this->teacherId, $sessRevision, 'salary_session')),
+            'Buổi đã chấm lượt 1 nhưng HV nộp bài sửa phải vẫn được tạo giao dịch lương'
+        );
+        $this->assertSame(
+            0,
+            (int) $this->db->count('db_lms_transactions', 'teacher_id = ? and session_id = ? and type = ?', array($this->teacherId, $sessUngraded, 'salary_session')),
+            'Buổi chưa chấm lượt 1 vẫn phải bị giữ lương'
+        );
     }
 }

@@ -66,6 +66,11 @@ switch ($action) {
         lmld_grade_student();
         break;
 
+    case 'sua-cham-btvn':
+        lms_form_guard($d, $user, $alias, 'edit', 'teacher');
+        lmld_update_hw_entry();
+        break;
+
     case 'gui-yeu-cau':
         lms_form_guard($d, $user, $alias, 'edit', 'teacher');
         lmld_create_request();
@@ -409,7 +414,7 @@ function lmld_delete_slot()
 
 function lmld_session()
 {
-    global $title, $template, $session, $students, $summaryLocked, $deadlineLabel,
+    global $title, $template, $session, $students, $summaryLocked, $summaryLate, $submittedOnTime, $deadlineLabel,
            $sessionId, $weekMonday, $teacherId, $canEdit, $d, $user, $alias,
            $hidePageTitle, $headerTitle, $backUrl, $activeMenu, $from;
 
@@ -427,12 +432,18 @@ function lmld_session()
         exit;
     }
 
-    // BR deadline: 12h trưa ngày kế tiếp (hệ thống cho phép nộp trễ và ghi nhận tick)
+    // BR deadline: 12h trưa ngày kế tiếp.
+    // BTVN-01: Nếu đã nộp đúng hạn trước deadline, sửa sau deadline không bị coi là trễ.
     $deadline = $sessionSvc->computeHwDeadline(
         (string) $session['session_date'],
         isset($session['hw_deadline_time']) ? $session['hw_deadline_time'] : null
     );
-    $summaryLate = $deadline !== null && strcmp(date('Y-m-d H:i:s'), $deadline) > 0;
+    $submittedOnTime = !empty($session['summary_submitted_at'])
+        && empty($session['is_summary_late'])
+        && ($deadline === null || strcmp((string) $session['summary_submitted_at'], $deadline) <= 0);
+    $summaryLate = !$submittedOnTime
+        && $deadline !== null
+        && strcmp(date('Y-m-d H:i:s'), $deadline) > 0;
     $summaryLocked = false;
     $deadlineLabel = $deadline !== null
         ? date('H:i d/m/Y', strtotime($deadline))
@@ -452,30 +463,10 @@ function lmld_session()
             isset($row['teacher_feedback_files']) ? $row['teacher_feedback_files'] : array()
         );
 
-        // Hạn chấm = hw_submitted_at + hw_check_hours
-        $label = 'Học sinh chưa nộp bài';
-        $overdue = false;
-        if (!empty($row['hw_submitted_at'])) {
-            $checkHours = (isset($row['hw_check_hours']) && (int) $row['hw_check_hours'] > 0)
-                ? (int) $row['hw_check_hours']
-                : 24;
-            $dueTs = strtotime((string) $row['hw_submitted_at'] . ' +' . $checkHours . ' hours');
-            $diff = $dueTs - time();
-            if ($diff < 0) {
-                $overdue = true;
-                $mins = (int) round(abs($diff) / 60);
-                $label = $mins >= 60
-                    ? 'Hạn chấm: bạn đã chấm trễ ' . (int) round($mins / 60) . ' giờ'
-                    : 'Hạn chấm: bạn đã chấm trễ ' . $mins . ' phút';
-            } else {
-                $hours = (int) round($diff / 3600);
-                $label = $hours >= 1
-                    ? 'Hạn chấm: bạn còn ' . $hours . ' giờ để chấm'
-                    : 'Hạn chấm: bạn còn ' . (int) round($diff / 60) . ' phút để chấm';
-            }
-        }
-        $students[$i]['grade_due_label'] = $label;
-        $students[$i]['grade_overdue']   = $overdue;
+        // BTVN-08: Hạn chấm thống nhất qua SessionService::formatGradingDueLabel()
+        $dueInfo = $sessionSvc->formatGradingDueLabel($row);
+        $students[$i]['grade_due_label'] = $dueInfo['label'];
+        $students[$i]['grade_overdue']   = $dueInfo['overdue'];
     }
 
     $isOneOnOne = isset($session['class_type']) && (string) $session['class_type'] === 'one_on_one';
@@ -584,15 +575,51 @@ function lmld_grade_student()
     $ssId = isset($_POST['session_student_id']) ? (int) $_POST['session_student_id'] : 0;
     $files = isset($_FILES['teacher_feedback_files']) ? $_FILES['teacher_feedback_files'] : null;
 
-    $ok = $sessionSvc->gradeHomework($ssId, $teacherId, $_POST, $files);
+    $ok = $sessionSvc->gradeHomework($ssId, $teacherId, $_POST, $files, $sessionId);
 
     if ($ok) {
-        lms_flash('success', 'Đã chấm bài tập về nhà.');
+        lms_flash('success', 'Đã gửi nhận xét chấm bài.');
     } else {
         $errors = $sessionSvc->errors();
         lms_flash('error', !empty($errors) ? reset($errors) : 'Không thể chấm bài.');
     }
-    header('Location: ' . lms_url($alias, 'buoi', $params));
+    header('Location: ' . lms_url($alias, 'buoi', $params) . '#btvn');
+    exit;
+}
+
+// ===================== Action: sua-cham-btvn (BTVN-09) =====================
+
+function lmld_update_hw_entry()
+{
+    global $alias, $teacherId, $d;
+
+    $sessionId  = isset($_POST['session_id']) ? (int) $_POST['session_id'] : 0;
+    $weekMonday = lmld_week_monday($_GET);
+    $from       = isset($_POST['from']) ? trim((string) $_POST['from']) : (isset($_GET['from']) ? trim((string) $_GET['from']) : '');
+    $params     = array('id' => $sessionId, 'week' => $weekMonday);
+    if ($from !== '') {
+        $params['from'] = $from;
+    }
+
+    if (!lms_csrf_verify()) {
+        lms_flash('error', 'Phiên làm việc không hợp lệ. Vui lòng tải lại trang và thử lại.');
+        header('Location: ' . lms_url($alias, 'buoi', $params) . '#btvn');
+        exit;
+    }
+
+    $sessionSvc = new \Lms\SessionService($d);
+    $entryId = isset($_POST['entry_id']) ? (int) $_POST['entry_id'] : 0;
+    $files = isset($_FILES['teacher_feedback_files']) ? $_FILES['teacher_feedback_files'] : null;
+
+    $ok = $sessionSvc->updateHomeworkEntry($entryId, $teacherId, $_POST, $files);
+
+    if ($ok) {
+        lms_flash('success', 'Đã cập nhật nhận xét chấm bài.');
+    } else {
+        $errors = $sessionSvc->errors();
+        lms_flash('error', !empty($errors) ? reset($errors) : 'Không thể cập nhật nhận xét.');
+    }
+    header('Location: ' . lms_url($alias, 'buoi', $params) . '#btvn');
     exit;
 }
 

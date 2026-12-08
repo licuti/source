@@ -456,13 +456,14 @@ class CrossPortalNotificationTest extends LmsTestCase
             'schedules'   => array(array('day' => 2, 'start' => '17:00', 'end' => '18:30')),
         ));
 
+        // Dùng khung giờ 19:00-20:30 để tránh trùng slot cố định 17:00 khi chạy test vào Thứ Hai
         $this->db->insert('db_lms_sessions', array(
             'class_id'     => $classId,
             'teacher_id'   => $this->teacherId,
             'topic_id'     => $this->topicId1,
             'session_date' => date('Y-m-d'),
-            'start_time'   => '17:00',
-            'end_time'     => '18:30',
+            'start_time'   => '19:00',
+            'end_time'     => '20:30',
             'status'       => 'finished',
         ));
         $sessionId = (int) $this->db->insertId;

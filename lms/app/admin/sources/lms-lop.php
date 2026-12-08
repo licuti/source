@@ -885,7 +885,7 @@ function lms_lop_list(\Lms\ClassService $classSvc)
 function lms_lop_form(\Lms\ClassService $classSvc, $isEdit)
 {
     global $title, $template, $row, $errors, $isEditMode, $formId,
-           $programs, $subjects, $teachers, $students, $topics, $d, $user, $alias;
+           $programs, $subjects, $teachers, $students, $topics, $scanRules, $d, $user, $alias;
 
     $errors     = array();
     $isEditMode = $isEdit;
@@ -906,8 +906,11 @@ function lms_lop_form(\Lms\ClassService $classSvc, $isEdit)
             exit;
         }
         // TIME column trả 'HH:MM:SS' → chỉ giữ 'HH:MM' cho input[type=time]
-        if (isset($row['hw_deadline_time'])) {
+        if (isset($row['hw_deadline_time']) && $row['hw_deadline_time'] !== null && $row['hw_deadline_time'] !== '') {
             $row['hw_deadline_time'] = substr((string) $row['hw_deadline_time'], 0, 5);
+        }
+        if (isset($row['hw_check_time']) && $row['hw_check_time'] !== null && $row['hw_check_time'] !== '') {
+            $row['hw_check_time'] = substr((string) $row['hw_check_time'], 0, 5);
         }
         // Lịch từ DB → định dạng mảng cho form
         $schedules = array();
@@ -972,11 +975,30 @@ function lms_lop_form(\Lms\ClassService $classSvc, $isEdit)
         if (!isset($row['hw_deadline_time']) || (string) $row['hw_deadline_time'] === '') {
             $row['hw_deadline_time'] = isset($scopeRule['hw_deadline_time']) ? (string) $scopeRule['hw_deadline_time'] : '12:00';
         }
+        if (!isset($row['hw_deadline_ticks']) || (string) $row['hw_deadline_ticks'] === '') {
+            $row['hw_deadline_ticks'] = isset($scopeRule['hw_deadline_ticks']) ? (int) $scopeRule['hw_deadline_ticks'] : 1;
+        }
+        if (!isset($row['hw_check_mode']) || (string) $row['hw_check_mode'] === '') {
+            $row['hw_check_mode'] = !empty($scopeRule['hw_check_mode'])
+                ? (string) $scopeRule['hw_check_mode']
+                : ($defaultScope === 'group' ? 'hours_after_submit' : 'before_next_session');
+        }
+        if (!isset($row['hw_check_time']) || (string) $row['hw_check_time'] === '') {
+            $row['hw_check_time'] = !empty($scopeRule['hw_check_time']) ? (string) $scopeRule['hw_check_time'] : '00:00';
+        }
         if (!isset($row['hw_check_hours']) || (string) $row['hw_check_hours'] === '') {
-            $row['hw_check_hours'] = isset($scopeRule['hw_check_hours']) ? (int) $scopeRule['hw_check_hours'] : ($defaultScope === 'group' ? 24 : 0);
+            $row['hw_check_hours'] = isset($scopeRule['hw_check_hours']) && (int) $scopeRule['hw_check_hours'] > 0
+                ? (int) $scopeRule['hw_check_hours']
+                : 24;
+        }
+        if (!isset($row['hw_check_ticks']) || (string) $row['hw_check_ticks'] === '') {
+            $row['hw_check_ticks'] = isset($scopeRule['hw_check_ticks']) ? (int) $scopeRule['hw_check_ticks'] : 1;
         }
         if (!isset($row['test_grace_hours']) || (string) $row['test_grace_hours'] === '') {
             $row['test_grace_hours'] = isset($scopeRule['test_grace_hours']) ? (int) $scopeRule['test_grace_hours'] : 72;
+        }
+        if (!isset($row['test_grace_ticks']) || (string) $row['test_grace_ticks'] === '') {
+            $row['test_grace_ticks'] = isset($scopeRule['test_grace_ticks']) ? (int) $scopeRule['test_grace_ticks'] : 1;
         }
     }
     if (!isset($row['topic_ids']) || !is_array($row['topic_ids'])) {

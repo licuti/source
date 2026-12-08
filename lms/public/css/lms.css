@@ -5091,3 +5091,324 @@ select.lms-tf-select {
         max-width: calc(100% - 1rem);
     }
 }
+
+/* ==========================================================================
+   BTVN-09 (Phase 3) — Luồng trao đổi BTVN nhiều đợt (Flat Email/Ticket Thread)
+   ========================================================================== */
+
+.lms-hwt-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.lms-hwt-empty {
+    padding: 0.5rem 0;
+    font-size: 0.92rem;
+}
+
+.lms-hwt-older-toggle {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 0.6rem 0.9rem;
+    border: 1px dashed #cbd5e1;
+    border-radius: 10px;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.lms-hwt-older-toggle:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    color: #1e293b;
+}
+
+.lms-hwt-older-toggle .lms-hwt-older-chevron {
+    transition: transform 0.2s ease;
+    font-size: 0.8rem;
+}
+
+.lms-hwt-older-toggle[aria-expanded="true"] .lms-hwt-older-chevron {
+    transform: rotate(180deg);
+}
+
+.lms-hwt-older-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.lms-hwt-card {
+    border-radius: 12px;
+    padding: 0.9rem 1rem;
+    border: 1px solid #e5e7eb;
+    background: #ffffff;
+}
+
+.lms-hwt-card.is-student {
+    background: #ffffff;
+    border-color: #e5e7eb;
+}
+
+.lms-hwt-card.is-teacher {
+    background: #fff9f5;
+    border-color: #f5d5c0;
+}
+
+.lms-hwt-card.is-admin {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+}
+
+.lms-hwt-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem 0.75rem;
+    margin-bottom: 0.55rem;
+}
+
+.lms-hwt-head-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.lms-hwt-role-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    flex-shrink: 0;
+}
+
+.lms-hwt-card.is-student .lms-hwt-role-icon {
+    background: #eef2ff;
+    color: #3b5bdb;
+}
+
+.lms-hwt-card.is-teacher .lms-hwt-role-icon {
+    background: #fdece3;
+    color: var(--lms-primary);
+}
+
+.lms-hwt-card.is-admin .lms-hwt-role-icon {
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.lms-hwt-title {
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: #1f2933;
+}
+
+.lms-hwt-author {
+    font-size: 0.85rem;
+    color: #64748b;
+}
+
+.lms-hwt-status-pill {
+    font-size: 0.72rem;
+    padding: 0.18rem 0.5rem;
+}
+
+.lms-hwt-edited-note {
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-style: italic;
+}
+
+.lms-hwt-head-right {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin-left: auto;
+}
+
+.lms-hwt-time {
+    font-size: 0.8rem;
+    color: #64748b;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.lms-hwt-edit-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.55rem;
+    border: 1px solid #f0c9b0;
+    border-radius: 6px;
+    background: #ffffff;
+    color: var(--lms-primary-dark);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.lms-hwt-edit-btn:hover {
+    background: #fff3eb;
+    border-color: var(--lms-primary);
+}
+
+.lms-hwt-content {
+    font-size: 0.93rem;
+    line-height: 1.55;
+    color: #1f2933;
+    word-break: break-word;
+}
+
+.lms-hwt-more-files-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border: 1px solid #d1d5db;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #374151;
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.lms-hwt-more-files-btn:hover {
+    background: #f3f4f6;
+    border-color: #9ca3af;
+}
+
+.lms-hwt-edit-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.lms-hwt-compose-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #1f2933;
+    margin-bottom: 0.6rem;
+}
+
+.lms-hwt-add-feedback-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed #e5e7eb;
+}
+
+/* ---- Lớp nhóm: Thanh lọc & Accordion ngang full-width (chuẩn ver2) ---- */
+
+.lms-hwt-group-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.9rem;
+}
+
+.lms-hwt-filter-btn {
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #475569;
+    border-radius: 999px;
+    padding: 0.3rem 0.8rem;
+    font-size: 0.84rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.lms-hwt-filter-btn:hover {
+    border-color: #cbd5e1;
+    background: #f8fafc;
+}
+
+.lms-hwt-filter-btn.is-active {
+    background: var(--lms-primary-soft);
+    border-color: var(--lms-primary);
+    color: var(--lms-primary-dark);
+    font-weight: 600;
+}
+
+.lms-hwt-group-accordion {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.lms-hwt-student-item {
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #ffffff;
+    overflow: hidden;
+}
+
+.lms-hwt-student-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+    width: 100%;
+    padding: 0.85rem 1.05rem;
+    border: 0;
+    background: #ffffff;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.lms-hwt-student-head:hover {
+    background: #fafafa;
+}
+
+.lms-hwt-student-head[aria-expanded="true"] {
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.lms-hwt-student-head .lms-hwt-acc-chevron {
+    color: #64748b;
+    font-size: 0.85rem;
+    transition: transform 0.2s ease;
+}
+
+.lms-hwt-student-head[aria-expanded="true"] .lms-hwt-acc-chevron {
+    transform: rotate(180deg);
+}
+
+.lms-hwt-student-body {
+    padding: 1rem 1.05rem;
+    background: #fcfcfd;
+}
+
+@media (max-width: 575.98px) {
+    .lms-hwt-card {
+        padding: 0.75rem 0.85rem;
+    }
+    .lms-hwt-head-right {
+        width: 100%;
+        justify-content: space-between;
+        margin-left: 0;
+    }
+    .lms-hwt-student-head,
+    .lms-hwt-student-body {
+        padding: 0.75rem 0.85rem;
+    }
+}

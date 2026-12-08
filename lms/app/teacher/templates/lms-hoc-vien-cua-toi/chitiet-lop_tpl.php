@@ -152,7 +152,7 @@ foreach ($group['topics'] as $topic) {
                         <i class="fa-regular fa-calendar-days"></i>
                         <span class="lms-panel-title">Buổi học theo lịch</span>
                     </div>
-                    <span class="lms-badge lms-badge-secondary"><?= count($group['visible_sessions']) ?> buổi hiển thị</span>
+                    <span class="lms-badge lms-badge-secondary"><?= count($group['visible_sessions']) ?> buổi học</span>
                 </div>
 
                 <div class="lms-panel-body">
@@ -215,26 +215,24 @@ foreach ($group['topics'] as $topic) {
 
                             // Nếu cùng ngày có từ 2 buổi trở lên thì hiển thị thêm khung giờ
                             $hasMultiple = isset($classVisibleDateCounts[$sessionDate]) && $classVisibleDateCounts[$sessionDate] > 1;
-                            $timeSuffix = '';
-                            if ($hasMultiple && !empty($session['start_time']) && !empty($session['end_time'])) {
-                                $timeSuffix = ' (' . substr((string) $session['start_time'], 0, 5) . ' – ' . substr((string) $session['end_time'], 0, 5) . ')';
-                            }
+                            $headingLabel = lms_cal_session_heading_date($session, true, $hasMultiple);
+                            $isExpanded = !empty($session['is_expanded_default']);
                             ?>
                             <div class="col-lg-6" id="session-<?= (int) $session['id'] ?>">
-                                <div class="lms-session-card-v2">
-                                    <div class="lms-session-card-header d-flex align-items-center justify-content-between"
+                                <div class="lms-session-card-v2<?= $isExpanded ? '' : ' is-collapsed' ?>">
+                                    <div class="lms-session-card-header d-flex align-items-center justify-content-between<?= $isExpanded ? '' : ' collapsed' ?>"
                                          role="button"
                                          data-bs-toggle="collapse"
                                          data-bs-target="#teacher-class-session-collapse-<?= (int) $session['id'] ?>"
-                                         aria-expanded="true"
+                                         aria-expanded="<?= $isExpanded ? 'true' : 'false' ?>"
                                          aria-controls="teacher-class-session-collapse-<?= (int) $session['id'] ?>">
                                         <div class="fw-bold">
-                                            <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e($dayLabel) ?> <?= e(date('d/m', $ts)) ?><?= e($timeSuffix) ?>
+                                            <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e($headingLabel) ?>
                                         </div>
-                                        <i class="fa-solid fa-chevron-up text-muted lms-toggle-arrow"></i>
+                                        <i class="fa-solid fa-chevron-<?= $isExpanded ? 'up' : 'down' ?> text-muted lms-toggle-arrow"></i>
                                     </div>
 
-                                    <div id="teacher-class-session-collapse-<?= (int) $session['id'] ?>" class="collapse show">
+                                    <div id="teacher-class-session-collapse-<?= (int) $session['id'] ?>" class="collapse<?= $isExpanded ? ' show' : '' ?>">
                                         <div class="lms-session-card-body mt-2">
                                         <?php if ($isFuture && !$hasSummary && !$hasHw): ?>
                                             <div class="lms-session-future-notice text-danger fst-italic py-4 text-center">
@@ -283,18 +281,13 @@ foreach ($group['topics'] as $topic) {
 
                                             <div class="lms-session-pill">
                                                 <i class="fa-solid fa-paperclip me-2 text-muted"></i>
-                                                <div>
-                                                    <div class="lms-pill-label">Tệp đính kèm:</div>
+                                                <div class="flex-grow-1 min-w-0">
+                                                    <div class="lms-pill-label mb-1">Tệp đính kèm:</div>
                                                     <div class="lms-pill-value">
-                                                        <?php if (!empty($attachments)): ?>
-                                                            <?php foreach ($attachments as $file): ?>
-                                                                <a href="<?= e(lms_upload_url((string) $file)) ?>" target="_blank" rel="noopener" class="d-inline-block me-2">
-                                                                    <i class="fa-solid fa-download me-1"></i><?= e(basename((string) $file)) ?>
-                                                                </a>
-                                                            <?php endforeach; ?>
-                                                        <?php else: ?>
-                                                            <span class="text-muted">Trống</span>
-                                                        <?php endif; ?>
+                                                        <?php lms_component('file_grid', array(
+                                                            'files' => $attachments,
+                                                            'empty' => 'Trống',
+                                                        )); ?>
                                                     </div>
                                                 </div>
                                             </div>
@@ -330,99 +323,48 @@ foreach ($group['topics'] as $topic) {
 
                                             <?php if ($gradingStudents !== array()): ?>
                                                 <div id="<?= e($gradingId) ?>" class="collapse mt-3">
-                                                    <?php foreach ($gradingStudents as $row): ?>
-                                                        <?php
-                                                        $submitted = !empty($row['hw_submitted_at']);
-                                                        $graded = !empty($row['hw_graded_at']);
-                                                        if ($graded) {
-                                                            $subLabel = 'Đã chấm';
-                                                            $subClass = 'lms-badge-success';
-                                                        } elseif ($submitted) {
-                                                            $subLabel = 'Đã nộp bài';
-                                                            $subClass = 'lms-badge-success';
-                                                        } else {
-                                                            $subLabel = 'Chưa nộp bài';
-                                                            $subClass = 'lms-badge-danger';
-                                                        }
-                                                        ?>
-                                                        <div class="lms-hw-card mb-2">
-                                                            <div class="lms-hw-card-head">
-                                                                <span class="lms-hw-card-title">BTVN - <?= e((string) $row['full_name']) ?></span>
-                                                                <span class="lms-badge <?= e($subClass) ?>"><?= e($subLabel) ?></span>
-                                                                <?php if ($submitted || $graded): ?>
-                                                                    <span class="ms-auto small <?= !empty($row['grade_overdue']) ? 'text-danger' : 'text-muted' ?>">
-                                                                        <?= e((string) $row['grade_due_label']) ?>
-                                                                    </span>
-                                                                <?php endif; ?>
-                                                            </div>
-                                                            <div class="lms-hw-card-body">
-                                                                <div class="fw-bold fs-6 mb-2">Bài nộp của học sinh</div>
-                                                                <?php lms_component('file_grid', array(
-                                                                    'files' => $row['hw_submission_files'],
-                                                                    'empty' => 'Học sinh chưa nộp bài.',
-                                                                )); ?>
-
-                                                                <?php if ($graded): ?>
-                                                                    <div class="fw-bold fs-6 mt-3 mb-2">Kết quả chấm</div>
-                                                                    <p class="mb-1"><strong>Điểm:</strong> <?= e(isset($row['grade']) ? (string) $row['grade'] : '—') ?></p>
-                                                                    <p class="mb-1"><?= nl2br(e((string) (isset($row['teacher_feedback_text']) ? $row['teacher_feedback_text'] : '—'))) ?></p>
-                                                                    <?php if (!empty($row['teacher_feedback_files'])): ?>
-                                                                        <?php lms_component('file_grid', array('files' => $row['teacher_feedback_files'])); ?>
+                                                    <div class="d-flex flex-column gap-2">
+                                                        <?php foreach ($gradingStudents as $row): ?>
+                                                            <?php
+                                                            $submitted  = !empty($row['hw_submitted_at']);
+                                                            $gradedOnce = !empty($row['hw_graded_at']);
+                                                            $rowStatus  = isset($row['status']) ? (string) $row['status'] : '';
+                                                            $hasNewRev  = ($gradedOnce && $rowStatus === 'submitted');
+                                                            if ($hasNewRev) {
+                                                                $subLabel = 'Có bài sửa mới';
+                                                                $subClass = 'lms-badge-warning';
+                                                            } elseif ($gradedOnce) {
+                                                                $subLabel = 'Đã chấm';
+                                                                $subClass = 'lms-badge-success';
+                                                            } elseif ($submitted) {
+                                                                $subLabel = 'Chờ chấm bài';
+                                                                $subClass = 'lms-badge-info';
+                                                            } else {
+                                                                $subLabel = 'Chưa nộp bài';
+                                                                $subClass = 'lms-badge-danger';
+                                                            }
+                                                            $studentThreadUrl = $sessionPageUrl . '#student-' . (int) $row['student_id'];
+                                                            ?>
+                                                            <div class="border rounded-3 px-3 py-2 bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                                                <div class="min-w-0">
+                                                                    <div class="fw-semibold text-dark small">
+                                                                        <?= e((string) $row['full_name']) ?>
+                                                                    </div>
+                                                                    <?php if ($submitted && !$gradedOnce && !empty($row['grade_due_label'])): ?>
+                                                                        <div class="small <?= !empty($row['grade_overdue']) ? 'text-danger' : 'text-muted' ?>">
+                                                                            <?= e((string) $row['grade_due_label']) ?>
+                                                                        </div>
                                                                     <?php endif; ?>
-                                                                <?php elseif ($submitted): ?>
-                                                                    <form method="post" enctype="multipart/form-data" class="mt-3"
-                                                                          action="<?= e(lms_url('lms-hoc-vien-cua-toi', 'cham-btvn-lop')) ?>">
-                                                                        <input type="hidden" name="csrf_token" value="<?= e($csrf) ?>">
-                                                                        <input type="hidden" name="class_id" value="<?= (int) $groupClass['id'] ?>">
-                                                                        <input type="hidden" name="session_id" value="<?= (int) $session['id'] ?>">
-                                                                        <input type="hidden" name="session_student_id" value="<?= (int) $row['id'] ?>">
-                                                                        <div class="row g-2">
-                                                                            <div class="col-md-4">
-                                                                                <label class="form-label small">Điểm (0–20)</label>
-                                                                                <?php lms_component('form/input', array(
-                                                                                    'name' => 'grade',
-                                                                                    'type' => 'number',
-                                                                                    'min' => 0,
-                                                                                    'max' => 20,
-                                                                                    'step' => 0.25,
-                                                                                    'class' => 'form-control form-control-sm',
-                                                                                    'bare' => true,
-                                                                                )); ?>
-                                                                            </div>
-                                                                            <div class="col-12">
-                                                                                <label class="form-label small">Nhận xét</label>
-                                                                                <?php lms_component('form/textarea', array(
-                                                                                    'name' => 'teacher_feedback_text',
-                                                                                    'rows' => 2,
-                                                                                    'placeholder' => 'Nhập nội dung....',
-                                                                                    'class' => 'form-control form-control-sm',
-                                                                                    'bare' => true,
-                                                                                )); ?>
-                                                                            </div>
-                                                                            <div class="col-12">
-                                                                                <label class="form-label small">File đính kèm (tối đa 50)</label>
-                                                                                <?php lms_component('form/file_upload', array(
-                                                                                    'name' => 'teacher_feedback_files[]',
-                                                                                    'id' => 'group-feedback-files-' . (int) $row['id'],
-                                                                                    'max_files' => 50,
-                                                                                    'max_size_mb' => 50,
-                                                                                    'browse_text' => 'chọn tệp nhận xét',
-                                                                                )); ?>
-                                                                            </div>
-                                                                        </div>
-                                                                        <div class="text-end mt-2">
-                                                                            <?php lms_component('button', array(
-                                                                                'type' => 'submit',
-                                                                                'label' => 'Gửi',
-                                                                                'variant' => 'primary',
-                                                                                'size' => 'sm',
-                                                                            )); ?>
-                                                                        </div>
-                                                                    </form>
-                                                                <?php endif; ?>
+                                                                </div>
+                                                                <div class="d-flex align-items-center gap-2 ms-auto">
+                                                                    <span class="lms-badge <?= e($subClass) ?>"><?= e($subLabel) ?></span>
+                                                                    <a href="<?= e($studentThreadUrl) ?>" class="btn btn-sm btn-outline-primary py-0 px-2">
+                                                                        <?= ($submitted || $gradedOnce) ? 'Mở luồng' : 'Xem buổi' ?>
+                                                                    </a>
+                                                                </div>
                                                             </div>
-                                                        </div>
-                                                    <?php endforeach; ?>
+                                                        <?php endforeach; ?>
+                                                    </div>
                                                 </div>
                                             <?php endif; ?>
                                         <?php endif; ?>

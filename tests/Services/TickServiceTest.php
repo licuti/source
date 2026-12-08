@@ -642,4 +642,214 @@ class TickServiceTest extends LmsTestCase
         $this->assertSame(2, (int) $t['ticks_exempted']);
         $this->assertSame(1, (int) $this->svc->countActiveClasses($this->teacherId));
     }
+
+    public function testScanLateLessonSummaryUsesCustomClassTicksAndSkipsZeroTicks()
+    {
+        // BTVN-07: Lớp phạt 3 tick giao bài trễ
+        $this->db->update('db_lms_classes', array('hw_deadline_ticks' => 3), 'id = ?', array($this->classId));
+        $sessionId = $this->createSession(date('Y-m-d', strtotime('-3 days')), 'finished');
+
+        $stats = $this->svc->scanLateLessonSummary();
+        $this->assertSame(1, $stats['candidates']);
+        $this->assertSame(1, $stats['ticked']);
+
+        $v = $this->db->safeFetchOne('select tick_amount from db_lms_violations where session_id = ?', array($sessionId));
+        $this->assertNotEmpty($v);
+        $this->assertSame(3, (int) $v['tick_amount']);
+
+        // Lớp cấu hình 0 tick -> không tạo candidate/violation
+        $this->db->update('db_lms_classes', array('hw_deadline_ticks' => 0), 'id = ?', array($this->classId));
+        $sessionZero = $this->createSession(date('Y-m-d', strtotime('-4 days')), 'finished');
+        $statsZero = $this->svc->scanLateLessonSummary();
+        $this->assertSame(0, $statsZero['candidates']);
+        $this->assertSame(0, (int) $this->db->count('db_lms_violations', 'session_id = ?', array($sessionZero)));
+    }
+
+    public function testScanLateHwGradingBeforeNextSessionSkipsSubmittedLateAndUsesCustomTicks()
+    {
+        // BTVN-07 & BTVN-08: Lớp 1-1 chế độ before_next_session (00:00 trước buổi tiếp theo), phạt 2 tick
+        $this->db->update(
+            'db_lms_classes',
+            array(
+                'hw_check_mode'  => 'before_next_session',
+                'hw_check_time'  => '00:00:00',
+                'hw_check_ticks' => 2,
+            ),
+            'id = ?',
+            array($this->classId)
+        );
+
+        // Case 1: Buổi -3 ngày, buổi kế tiếp là -1 ngày -> hạn chấm là (-1 ngày) 00:00:00 (đã quá hạn)
+        $sPast = $this->createSession(date('Y-m-d', strtotime('-3 days')), 'finished');
+        $nextPastDate = date('Y-m-d', strtotime('-1 day'));
+        $sNextPast = $this->createSession($nextPastDate, 'finished');
+        $this->submitHw($sPast, $this->studentId, date('Y-m-d H:i:s', strtotime('-50 hours')));
+
+        // Case 2: Buổi sNextPast (-1 ngày), buổi kế tiếp là +2 ngày -> hạn chấm (+2 ngày) 00:00:00 (CHƯA quá hạn dù đã nộp 30 giờ!)
+        $this->createSession(date('Y-m-d', strtotime('+2 days')), 'upcoming');
+        $this->submitHw($sNextPast, $this->studentId, date('Y-m-d H:i:s', strtotime('-30 hours')));
+
+        $stats = $this->svc->scanLateHwGrading();
+        $this->assertSame(1, $stats['candidates'], 'Chỉ buổi sPast quá hạn 00:00 trước buổi kế tiếp');
+        $this->assertSame(1, $stats['ticked']);
+
+        $v = $this->db->safeFetchOne(
+            'select tick_amount, violation_date from db_lms_violations where session_id = ? and reason = ?',
+            array($sPast, TickService::REASON_HW_GRADING)
+        );
+        $this->assertNotEmpty($v);
+        $this->assertSame(2, (int) $v['tick_amount']);
+        $this->assertSame($nextPastDate, (string) $v['violation_date']);
+
+        // Case 3: Học sinh nộp trễ hạn (submitted_late) -> KHÔNG phạt GV
+        $sLateSub = $this->createSession(date('Y-m-d', strtotime('-5 days')), 'finished');
+        $this->db->insert('db_lms_session_students', array(
+            'session_id'           => $sLateSub,
+            'student_id'           => $this->studentId,
+            'hw_submitted_at'      => date('Y-m-d H:i:s', strtotime('-96 hours')),
+            'hw_submission_status' => 'submitted_late',
+            'status'               => 'submitted',
+        ));
+
+        $statsLateSub = $this->svc->scanLateHwGrading();
+        $this->assertSame(0, $statsLateSub['candidates'], 'Bài HS nộp trễ hạn không được tính vào phạt chấm trễ');
+        $this->assertSame(0, (int) $this->db->count('db_lms_violations', 'session_id = ?', array($sLateSub)));
+
+        // Kiểm tra saveScanRules lưu hw_check_mode & hw_check_time cho lớp 1-1
+        $saved = $this->svc->saveScanRules('one_on_one', array(
+            'hw_deadline_enabled' => 1,
+            'hw_deadline_time'    => '12:00',
+            'hw_deadline_ticks'   => 2,
+            'hw_check_enabled'    => 1,
+            'hw_check_mode'       => 'before_next_session',
+            'hw_check_time'       => '00:00',
+            'hw_check_ticks'      => 2,
+            'test_grace_enabled'  => 1,
+            'test_grace_hours'    => 72,
+            'test_grace_ticks'    => 1,
+        ));
+        $this->assertTrue($saved);
+        $rules = $this->svc->getScanRules();
+        $this->assertSame('before_next_session', (string) $rules['one_on_one']['hw_check_mode']);
+        $this->assertSame('00:00', (string) $rules['one_on_one']['hw_check_time']);
+        $this->assertSame(2, (int) $rules['one_on_one']['hw_check_ticks']);
+    }
+
+    public function testScanLateTestGradingUsesCustomTicksSkipsZeroAndIsIdempotent()
+    {
+        // BTVN-07: Quét quá hạn chấm test dùng test_grace_ticks riêng của lớp
+        $this->db->update(
+            'db_lms_classes',
+            array('test_grace_hours' => 24, 'test_grace_ticks' => 3),
+            'id = ?',
+            array($this->classId)
+        );
+        $clsRow = $this->db->safeFetchOne('select subject_id from db_lms_classes where id = ?', array($this->classId));
+        $this->db->insert('db_lms_topics', array(
+            'subject_id' => (int) $clsRow['subject_id'],
+            'name'       => 'Chuyên đề Test Tick',
+        ));
+        $topicId = (int) $this->db->insertId;
+
+        $this->db->insert('db_lms_tests', array(
+            'class_id'   => $this->classId,
+            'topic_id'   => $topicId,
+            'test_type'  => 'test',
+            'title'      => 'Bài kiểm tra cuối chuyên đề',
+            'deadline'   => date('Y-m-d H:i:s', strtotime('-40 hours')),
+            'status'     => 'published',
+            'created_by' => $this->teacherId,
+        ));
+        $testId = (int) $this->db->insertId;
+
+        // Bài nộp đúng hạn quá 48h (vượt 24h) -> phạt 3 tick
+        $this->db->insert('db_lms_test_submissions', array(
+            'test_id'           => $testId,
+            'student_id'        => $this->studentId,
+            'submitted_at'      => date('Y-m-d H:i:s', strtotime('-48 hours')),
+            'submission_status' => 'submitted_on_time',
+            'is_graded_late'    => 0,
+        ));
+
+        $stats = $this->svc->scanLateTestGrading();
+        $this->assertSame(1, $stats['candidates']);
+        $this->assertSame(1, $stats['ticked']);
+
+        $v = $this->db->safeFetchOne(
+            'select tick_amount, reason from db_lms_violations where class_id = ? and reason = ?',
+            array($this->classId, TickService::REASON_TEST_GRADING)
+        );
+        $this->assertNotEmpty($v);
+        $this->assertSame(3, (int) $v['tick_amount']);
+
+        // Chạy lại -> idempotent, không tạo thêm tick
+        $stats2 = $this->svc->scanLateTestGrading();
+        $this->assertSame(0, $stats2['candidates']);
+        $this->assertSame(0, $stats2['ticked']);
+
+        // Lớp có test_grace_ticks = 0 -> bỏ qua không tạo vi phạm
+        $this->db->update('db_lms_classes', array('test_grace_ticks' => 0), 'id = ?', array($this->classId));
+        $this->db->insert('db_lms_tests', array(
+            'class_id'   => $this->classId,
+            'topic_id'   => $topicId,
+            'test_type'  => 'minitest',
+            'title'      => 'Minitest 0 tick',
+            'deadline'   => date('Y-m-d H:i:s', strtotime('-40 hours')),
+            'status'     => 'published',
+            'created_by' => $this->teacherId,
+        ));
+        $testZeroId = (int) $this->db->insertId;
+        $this->db->insert('db_lms_test_submissions', array(
+            'test_id'           => $testZeroId,
+            'student_id'        => $this->studentId,
+            'submitted_at'      => date('Y-m-d H:i:s', strtotime('-48 hours')),
+            'submission_status' => 'submitted_on_time',
+            'is_graded_late'    => 0,
+        ));
+
+        $statsZero = $this->svc->scanLateTestGrading();
+        $this->assertSame(0, $statsZero['candidates']);
+        $this->assertSame(1, (int) $this->db->count('db_lms_violations', 'class_id = ? and reason = ?', array($this->classId, TickService::REASON_TEST_GRADING)));
+    }
+
+    /**
+     * BTVN-09 (Phase 3): Phạt tick chấm trễ BTVN chỉ áp dụng cho lượt nộp ĐẦU TIÊN.
+     * Khi HV đã được chấm lượt 1 (hw_graded_at IS NOT NULL) rồi nộp bài sửa đợt 2
+     * (status quay về 'submitted'), scanLateHwGrading() KHÔNG được quét phạt lại.
+     */
+    public function testScanLateHwGradingDoesNotPenalizeRevisionAfterFirstGrading()
+    {
+        $this->db->update(
+            'db_lms_classes',
+            array('hw_check_mode' => 'hours_after_submit', 'hw_check_hours' => 24, 'hw_check_ticks' => 1),
+            'id = ?',
+            array($this->classId)
+        );
+
+        $this->db->insert('db_lms_sessions', array(
+            'class_id'     => $this->classId,
+            'teacher_id'   => $this->teacherId,
+            'session_date' => date('Y-m-d', strtotime('-5 days')),
+            'start_time'   => '18:00',
+            'end_time'     => '19:30',
+            'status'       => 'finished',
+        ));
+        $sessionId = (int) $this->db->insertId;
+
+        // Đã chấm lượt 1 đúng hạn, sau đó HV nộp bài sửa đợt 2 -> status = 'submitted', hw_graded_at IS NOT NULL
+        $this->db->insert('db_lms_session_students', array(
+            'session_id'           => $sessionId,
+            'student_id'           => $this->studentId,
+            'hw_submitted_at'      => date('Y-m-d H:i:s', strtotime('-4 days')),
+            'hw_submission_status' => 'submitted_on_time',
+            'hw_graded_at'         => date('Y-m-d H:i:s', strtotime('-3 days')),
+            'is_graded_late'       => 0,
+            'status'               => 'submitted',
+        ));
+
+        $stats = $this->svc->scanLateHwGrading();
+        $this->assertSame(0, $stats['candidates']);
+        $this->assertSame(0, $stats['ticked']);
+        $this->assertSame(0, (int) $this->db->count('db_lms_violations', 'session_id = ? and reason = ?', array($sessionId, TickService::REASON_HW_GRADING)));
+    }
 }

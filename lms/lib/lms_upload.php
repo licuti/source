@@ -252,6 +252,10 @@ if (!function_exists('lms_save_files')) {
             if (!@move_uploaded_file($tmp, $base . '/' . $relative)) {
                 // CLI không có file upload thật → dùng rename
                 if (!@rename($tmp, $base . '/' . $relative)) {
+                    if ($finfo) {
+                        finfo_close($finfo);
+                    }
+                    lms_delete_uploaded_files($paths);
                     return array('ok' => false, 'paths' => array(), 'error' => 'Không lưu được file "' . $name . '".');
                 }
             }
@@ -263,6 +267,34 @@ if (!function_exists('lms_save_files')) {
         }
 
         return array('ok' => true, 'paths' => $paths, 'error' => '');
+    }
+}
+
+if (!function_exists('lms_delete_uploaded_files')) {
+    /**
+     * Xoá an toàn danh sách tệp tương đối trong thư mục uploads/ (dùng cho cleanup khi lỗi/overflow).
+     *
+     * @param array $paths
+     * @return int số tệp đã xoá
+     */
+    function lms_delete_uploaded_files(array $paths)
+    {
+        $base = lms_upload_dir();
+        if ($base === null || $base === '') {
+            return 0;
+        }
+        $deleted = 0;
+        foreach ($paths as $rel) {
+            $rel = str_replace('\\', '/', trim((string) $rel));
+            if ($rel === '' || strpos($rel, '..') !== false || $rel[0] === '/') {
+                continue;
+            }
+            $full = $base . '/' . ltrim($rel, '/');
+            if (is_file($full) && @unlink($full)) {
+                $deleted++;
+            }
+        }
+        return $deleted;
     }
 }
 

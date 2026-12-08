@@ -90,7 +90,7 @@ $fmtMoney = function ($v) {
         <thead class="table-light">
             <tr>
                 <th style="width: 20%;">Ngày</th>
-                <th style="width: 20%;">Học viên</th>
+                <th style="width: 20%;">Mã lớp</th>
                 <th style="width: 18%;">Số tiền</th>
                 <th>Nội dung</th>
             </tr>
@@ -109,7 +109,7 @@ $fmtMoney = function ($v) {
                     ?>
                     <tr>
                         <td class="text-nowrap"><?= e(lpdv_time_label($t)) ?></td>
-                        <td><?= e(lpdv_student_label($t)) ?></td>
+                        <td class="text-nowrap"><?= e(lpdv_class_code_label($t)) ?></td>
                         <td class="text-nowrap fw-semibold">
                             <?= $amount < 0 ? '- ' : '+' ?><?= e($fmtMoney(abs($amount))) ?>
                         </td>

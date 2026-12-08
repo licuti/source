@@ -342,6 +342,20 @@ class FileAccessService extends LmsService
             if ($this->rowsContainExactPath($subs, array('hw_submission_files', 'teacher_feedback_files'), $relativePath)) {
                 return true;
             }
+
+            // BTVN-09 (Phase 3): Tệp đính kèm nằm trong lịch sử luồng bài nộp/chấm nhiều đợt
+            $entries = $this->db->safeFetch(
+                'SELECT he.id, he.files
+                 FROM db_lms_homework_entries he
+                 JOIN db_lms_sessions s ON s.id = he.session_id
+                 LEFT JOIN db_lms_classes c ON c.id = s.class_id
+                 WHERE (s.teacher_id = ? OR c.teacher_id = ?)
+                   AND (he.files LIKE ? OR he.files LIKE ?)',
+                array($teacherId, $teacherId, $p1, $p2)
+            );
+            if ($this->rowsContainExactPath($entries, array('files'), $relativePath)) {
+                return true;
+            }
         }
 
         // Bài test & chấm test (test, test-graded)
@@ -422,6 +436,17 @@ class FileAccessService extends LmsService
                 array($studentId, $p1, $p2, $p1, $p2)
             );
             if ($this->rowsContainExactPath($ssRows, array('hw_submission_files', 'teacher_feedback_files'), $relativePath)) {
+                return true;
+            }
+
+            // 1b. BTVN-09 (Phase 3): Tệp bài nộp / nhận xét nhiều đợt thuộc chính học sinh đó
+            $entryRows = $this->db->safeFetch(
+                'SELECT id, files FROM db_lms_homework_entries
+                 WHERE student_id = ?
+                   AND (files LIKE ? OR files LIKE ?)',
+                array($studentId, $p1, $p2)
+            );
+            if ($this->rowsContainExactPath($entryRows, array('files'), $relativePath)) {
                 return true;
             }
 

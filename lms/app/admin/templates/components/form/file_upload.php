@@ -65,7 +65,8 @@ if ($hint === '') {
     <?php endif; ?>
 
     <?php if ($showZone && !$disabled): ?>
-        <div class="lms-upload-zone" data-upload-zone>
+        <?php $isAtLimit = ($maxTotal > 0 && $maxFiles <= 0); ?>
+        <div class="lms-upload-zone" data-upload-zone<?= $isAtLimit ? ' hidden' : '' ?>>
             <input type="file"
                    name="<?= e($name) ?>"
                    id="<?= e($id) ?>"
@@ -74,7 +75,7 @@ if ($hint === '') {
                    data-upload-input
                    <?= $multiple ? 'multiple' : '' ?>>
 
-            <button type="button" class="lms-upload-trigger" data-upload-trigger>
+            <button type="button" class="lms-upload-trigger" data-upload-trigger<?= $isAtLimit ? ' hidden' : '' ?>>
                 <i class="fa-solid fa-cloud-arrow-up lms-upload-trigger-icon"></i>
                 <span class="lms-upload-trigger-title">
                     Kéo thả tệp vào đây hoặc <span class="lms-upload-trigger-link"><?= e($browseText) ?></span>
@@ -88,6 +89,11 @@ if ($hint === '') {
                 <i class="fa-solid fa-plus me-1"></i>Chọn thêm tệp
             </button>
         </div>
+        <?php if ($maxTotal > 0): ?>
+            <div class="lms-upload-limit-note text-muted small fst-italic mt-1" data-upload-limit-note<?= $isAtLimit ? '' : ' hidden' ?>>
+                <i class="fa-solid fa-circle-info me-1"></i>Đã đạt giới hạn tối đa <?= (int) $maxTotal ?>/<?= (int) $maxTotal ?> tệp. <?= $allowRemoveExisting ? 'Bấm dấu × để xoá bớt tệp cũ nếu muốn tải thêm.' : '' ?>
+            </div>
+        <?php endif; ?>
         <div class="lms-upload-error text-danger small mt-1" data-upload-error hidden></div>
     <?php endif; ?>
 

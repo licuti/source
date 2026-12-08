@@ -246,6 +246,7 @@
             var trigger = field.querySelector('[data-upload-trigger]');
             var list = field.querySelector('[data-upload-list]');
             var addBtn = field.querySelector('[data-upload-add]');
+            var limitNote = field.querySelector('[data-upload-limit-note]');
             var errorBox = field.querySelector('[data-upload-error]');
             var maxFilesAttr = field.getAttribute('data-max-files');
             var maxFiles = maxFilesAttr !== null && maxFilesAttr !== '' ? parseInt(maxFilesAttr, 10) : 50;
@@ -377,9 +378,16 @@
                     list.appendChild(item);
                 });
 
+                var atLimit = (maxTotal > 0 && maxFiles <= 0 && selected.length === 0);
                 list.hidden = selected.length === 0;
+                if (zone) {
+                    zone.hidden = atLimit;
+                }
+                if (limitNote) {
+                    limitNote.hidden = !atLimit;
+                }
                 if (trigger) {
-                    trigger.hidden = selected.length > 0 || (maxTotal > 0 && maxFiles <= 0);
+                    trigger.hidden = selected.length > 0 || atLimit;
                 }
                 if (addBtn) {
                     addBtn.hidden = selected.length === 0 || selected.length >= maxFiles;
@@ -496,33 +504,34 @@
                 });
             });
 
-            if (maxTotal > 0 && maxFiles <= 0 && trigger) {
-                trigger.hidden = true;
+            if (maxTotal > 0 && maxFiles <= 0) {
+                if (zone) {
+                    zone.hidden = true;
+                }
+                if (trigger) {
+                    trigger.hidden = true;
+                }
+                if (limitNote) {
+                    limitNote.hidden = false;
+                }
             }
 
             var form = field.closest('form');
             if (form) {
                 form.addEventListener('submit', function (event) {
-                    if (required && selected.length === 0) {
+                    var activeExisting = field.querySelectorAll('.lms-file-chip.is-removable:not(.is-deleted)').length;
+                    if (required && activeExisting + selected.length === 0) {
                         event.preventDefault();
-                        showError('Vui lòng chọn ít nhất 1 tệp.');
+                        showError(existingChips.length > 0 ? 'Vui lòng giữ lại hoặc chọn ít nhất 1 tệp.' : 'Vui lòng chọn ít nhất 1 tệp.');
                         if (trigger && !trigger.hidden) {
                             trigger.focus();
                         }
                         return;
                     }
-                    if (maxTotal > 0) {
-                        var activeCount = field.querySelectorAll('.lms-file-chip.is-removable:not(.is-deleted)').length;
-                        if (activeCount + selected.length === 0) {
-                            event.preventDefault();
-                            showError('Vui lòng giữ lại hoặc chọn ít nhất 1 tệp.');
-                            return;
-                        }
-                        if (activeCount + selected.length > maxTotal) {
-                            event.preventDefault();
-                            showError('Tổng số tệp đính kèm không được vượt quá ' + maxTotal + '.');
-                            return;
-                        }
+                    if (maxTotal > 0 && activeExisting + selected.length > maxTotal) {
+                        event.preventDefault();
+                        showError('Tổng số tệp đính kèm không được vượt quá ' + maxTotal + '.');
+                        return;
                     }
                 });
             }
@@ -691,6 +700,107 @@
         });
     };
 
+    // ===================== BTVN-09 (Phase 3): Thread & Inline Edit =====================
+
+    LMS.initHomeworkThread = function () {
+        // 1. Mở chế độ chỉnh sửa inline trên thẻ nhận xét của GV
+        $(document).on('click', '[data-hwt-edit-open]', function () {
+            var $card = $(this).closest('.lms-hwt-card');
+            $card.find('[data-hwt-view]').addClass('d-none');
+            $card.find('[data-hwt-edit-open]').addClass('d-none');
+            var $edit = $card.find('[data-hwt-edit]').removeClass('d-none');
+            var $ta = $edit.find('textarea[name="content"]');
+            if ($ta.length) {
+                $ta.trigger('focus');
+            }
+        });
+
+        // 2. Huỷ chỉnh sửa inline
+        $(document).on('click', '[data-hwt-edit-cancel]', function () {
+            var $card = $(this).closest('.lms-hwt-card');
+            $card.find('[data-hwt-edit]').addClass('d-none');
+            $card.find('[data-hwt-view]').removeClass('d-none');
+            $card.find('[data-hwt-edit-open]').removeClass('d-none');
+        });
+
+        // 3. Xem thêm / Thu gọn tệp đính kèm khi 1 lượt có > 6 tệp
+        $(document).on('click', '[data-hwt-toggle-files]', function () {
+            var $btn = $(this);
+            var $extra = $btn.siblings('[data-hwt-extra-files]');
+            var moreCount = $btn.attr('data-more-count') || '';
+            var isOpen = !$extra.hasClass('d-none');
+            if (isOpen) {
+                $extra.addClass('d-none');
+                $btn.attr('aria-expanded', 'false');
+                $btn.find('span').text('Xem thêm ' + moreCount + ' tệp');
+            } else {
+                $extra.removeClass('d-none');
+                $btn.attr('aria-expanded', 'true');
+                $btn.find('span').text('Thu gọn tệp');
+            }
+        });
+
+        // 4. Mở / Đóng các lượt trao đổi cũ đã thu gọn
+        $(document).on('click', '[data-hwt-toggle-older]', function () {
+            var $btn = $(this);
+            var target = $btn.attr('data-hwt-toggle-older');
+            var $wrap = $(target);
+            if (!$wrap.length) {
+                return;
+            }
+            var isOpen = !$wrap.hasClass('d-none');
+            if (isOpen) {
+                $wrap.addClass('d-none');
+                $btn.attr('aria-expanded', 'false');
+            } else {
+                $wrap.removeClass('d-none');
+                $btn.attr('aria-expanded', 'true');
+            }
+        });
+
+        // 5. Lựa chọn 1: Bật khung "+ Thêm nhận xét bổ sung" khi GV đã chấm hết
+        $(document).on('click', '[data-hwt-open-compose]', function () {
+            var target = $(this).attr('data-hwt-open-compose');
+            var $box = $(target);
+            if ($box.length) {
+                $box.removeClass('d-none');
+                $(this).closest('.lms-hwt-add-feedback-bar').addClass('d-none');
+                $box.find('textarea').first().trigger('focus');
+            }
+        });
+
+        $(document).on('click', '[data-hwt-cancel-compose]', function () {
+            var target = $(this).attr('data-hwt-cancel-compose');
+            var barSelector = $(this).attr('data-hwt-bar');
+            if (target) {
+                $(target).addClass('d-none');
+            }
+            if (barSelector) {
+                $(barSelector).removeClass('d-none');
+            }
+        });
+
+        // 6. Lọc nhanh danh sách học viên lớp nhóm theo trạng thái
+        $(document).on('click', '[data-hwt-filter]', function () {
+            var $btn = $(this);
+            var filter = $btn.attr('data-hwt-filter') || 'all';
+            var $container = $btn.closest('[data-hwt-group-root]');
+            $container.find('[data-hwt-filter]').removeClass('is-active');
+            $btn.addClass('is-active');
+
+            var visibleCount = 0;
+            $container.find('[data-hwt-student-state]').each(function () {
+                var state = $(this).attr('data-hwt-student-state') || '';
+                var show = (filter === 'all' || state === filter);
+                $(this).toggleClass('d-none', !show);
+                if (show) {
+                    visibleCount++;
+                }
+            });
+            $container.find('[data-hwt-filter-empty]').toggleClass('d-none', visibleCount > 0);
+        });
+    };
+
     // ===================== Khởi tạo =====================
 
     $(function () {
@@ -703,5 +813,6 @@
         LMS.initFileUploads();
         LMS.initCollapseArrows();
         LMS.initPinnedColumns();
+        LMS.initHomeworkThread();
     });
 })(jQuery);

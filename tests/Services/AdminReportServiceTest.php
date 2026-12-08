@@ -222,4 +222,43 @@ class AdminReportServiceTest extends LmsTestCase
         $this->assertSame(0, $this->svc->lessonStats('unknown-code')['total']);
         $this->assertSame(0, $this->svc->lessonStats('RPS01', '2099-01-01')['total']);
     }
+
+    public function testSessionDetailIncludesHomeworkEntriesAndAdminGradeAppendsAdminEntry()
+    {
+        $ss = $this->db->safeFetchOne(
+            'select id from db_lms_session_students where session_id = ? and student_id = ? limit 1',
+            array($this->sessionId, $this->studentId)
+        );
+        $ssId = (int) $ss['id'];
+
+        // Giả lập buổi học đã được chấm lượt 1 từ trước
+        $firstGradedAt = '2026-12-01 10:00:00';
+        $this->db->update('db_lms_session_students', array(
+            'hw_submitted_at'       => '2026-12-01 08:00:00',
+            'hw_graded_at'          => $firstGradedAt,
+            'teacher_feedback_text' => 'GV chấm lượt 1',
+            'status'                => 'graded',
+        ), 'id = ?', array($ssId));
+
+        // Admin duyệt / bổ sung nhận xét với lý do -> giữ nguyên hw_graded_at gốc và ghi entry author_role = 'admin'
+        $ok = $this->svc->adminGradeHomework($ssId, array(
+            'teacher_feedback_text' => 'Admin bổ sung nhận xét hỗ trợ học vụ.',
+        ), null, 'Hỗ trợ học vụ duyệt nhận xét');
+        $this->assertTrue($ok, implode('; ', $this->svc->errors()));
+
+        $afterSs = $this->db->safeFetchOne('select hw_graded_at, status from db_lms_session_students where id = ?', array($ssId));
+        $this->assertSame($firstGradedAt, (string) $afterSs['hw_graded_at'], 'Admin chấm bổ sung không được ghi đè hw_graded_at lần đầu');
+        $this->assertSame('approved', (string) $afterSs['status']);
+
+        $detail = $this->svc->sessionDetail($this->sessionId);
+        $this->assertNotEmpty($detail['students']);
+        $entries = $detail['students'][0]['homework_entries'];
+        // Gồm: submission lượt 1 (seed legacy), feedback lượt 1 (seed legacy), feedback lượt 2 (admin)
+        $this->assertCount(3, $entries);
+        $this->assertSame('submission', $entries[0]['entry_type']);
+        $this->assertSame('teacher', $entries[1]['author_role']);
+        $this->assertSame('admin', $entries[2]['author_role']);
+        $this->assertSame(2, $entries[2]['round_no']);
+        $this->assertSame('Admin bổ sung nhận xét hỗ trợ học vụ.', $entries[2]['content']);
+    }
 }

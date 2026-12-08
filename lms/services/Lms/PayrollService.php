@@ -139,7 +139,7 @@ class PayrollService extends LmsService
                 . ' and s.session_date between ? and ?'
                 . ' and not exists ('
                 . '   select 1 from db_lms_session_students ss'
-                . '   where ss.session_id = s.id and ss.status = ?'
+                . '   where ss.session_id = s.id and ss.status = ? and ss.hw_graded_at is null'
                 . ' )'
                 . ' order by s.session_date asc, s.id asc',
                 array($teacherId, 'finished', $month . '-01', $lastDay, 'submitted')
@@ -481,7 +481,25 @@ class PayrollService extends LmsService
             . ' (select group_concat(st.full_name order by st.full_name separator \', \')'
             . '   from db_lms_class_students cs'
             . '   join db_lms_students st on st.user_id = cs.student_id'
-            . '  where cs.class_id = c.id and cs.status = \'active\') as student_names'
+            . '  where cs.class_id = c.id and cs.status = \'active\') as student_names,'
+            . ' coalesce('
+            . '   (select group_concat('
+            . '     case when st.student_code is not null and st.student_code <> \'\''
+            . '          then concat(st.student_code, \' - \', st.full_name)'
+            . '          else st.full_name end'
+            . '     order by st.full_name separator \', \')'
+            . '     from db_lms_session_students ss'
+            . '     join db_lms_students st on st.user_id = ss.student_id'
+            . '    where ss.session_id = s.id),'
+            . '   (select group_concat('
+            . '     case when st.student_code is not null and st.student_code <> \'\''
+            . '          then concat(st.student_code, \' - \', st.full_name)'
+            . '          else st.full_name end'
+            . '     order by st.full_name separator \', \')'
+            . '     from db_lms_class_students cs'
+            . '     join db_lms_students st on st.user_id = cs.student_id'
+            . '    where cs.class_id = c.id and cs.status = \'active\')'
+            . ' ) as student_labels'
             . ' from db_lms_transactions t'
             . ' left join db_lms_sessions s on s.id = t.session_id'
             . ' left join db_lms_classes c on c.id = s.class_id'
@@ -897,7 +915,7 @@ class PayrollService extends LmsService
             $params[] = (string) $dateTo;
         }
 
-        $where[]  = 'not exists (select 1 from db_lms_session_students ss where ss.session_id = s.id and ss.status = ?)';
+        $where[]  = 'not exists (select 1 from db_lms_session_students ss where ss.session_id = s.id and ss.status = ? and ss.hw_graded_at is null)';
         $params[] = 'submitted';
 
         $where[]  = 'not exists (select 1 from db_lms_transactions tr where tr.teacher_id = s.teacher_id and tr.session_id = s.id and tr.type = ?)';

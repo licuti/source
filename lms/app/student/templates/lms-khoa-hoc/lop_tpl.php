@@ -176,6 +176,7 @@
                         $sessionDateCounts[$dKey] = isset($sessionDateCounts[$dKey]) ? $sessionDateCounts[$dKey] + 1 : 1;
                     }
                 }
+                $expandedSessionIds = lms_cal_compute_expanded_session_ids($sessions);
                 ?>
                 <div class="row g-3">
                     <?php foreach ($sessions as $s): ?>
@@ -185,34 +186,39 @@
                         $hasHw = !empty($s['hw_content']);
                         $isGraded = !empty($s['graded']);
                         $isSubmitted = !empty($s['hw_submitted_at']);
+                        $isExpanded = !empty($expandedSessionIds[(int) $s['id']]);
 
                         // Link nộp BTVN cho buổi học -> Trang Chi tiết buổi học (lms-lich-hoc/buoi)
                         $sessionSubmitUrl = lms_url('lms-lich-hoc', 'buoi', array('id' => (int) $s['id']));
 
                         // Nếu cùng ngày có từ 2 buổi trở lên thì hiển thị thêm khung giờ
                         $sDate = (string) (isset($s['session_date']) ? $s['session_date'] : '');
-                        $timeSuffix = '';
-                        if (!empty($sessionDateCounts[$sDate]) && $sessionDateCounts[$sDate] > 1) {
-                            if (!empty($s['start_time']) && !empty($s['end_time'])) {
-                                $timeSuffix = ' (' . substr((string) $s['start_time'], 0, 5) . ' – ' . substr((string) $s['end_time'], 0, 5) . ')';
-                            }
+                        $hasMultiple = !empty($sessionDateCounts[$sDate]) && $sessionDateCounts[$sDate] > 1;
+                        $headingLabel = lms_cal_session_heading_date($s, true, $hasMultiple);
+
+                        if ($isGraded) {
+                            $submitBtnLabel = 'Xem bài & nhận xét';
+                        } elseif ($isSubmitted) {
+                            $submitBtnLabel = 'Xem / cập nhật bài nộp';
+                        } else {
+                            $submitBtnLabel = 'Nộp BTVN';
                         }
                         ?>
                         <div class="col-md-6">
-                            <div class="lms-session-card-v2">
-                                <div class="lms-session-card-header d-flex align-items-center justify-content-between"
+                            <div class="lms-session-card-v2<?= $isExpanded ? '' : ' is-collapsed' ?>">
+                                <div class="lms-session-card-header d-flex align-items-center justify-content-between<?= $isExpanded ? '' : ' collapsed' ?>"
                                      role="button"
                                      data-bs-toggle="collapse"
                                      data-bs-target="#student-session-collapse-<?= (int) $s['id'] ?>"
-                                     aria-expanded="true"
+                                     aria-expanded="<?= $isExpanded ? 'true' : 'false' ?>"
                                      aria-controls="student-session-collapse-<?= (int) $s['id'] ?>">
                                     <div class="fw-bold">
-                                        <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e(lmkh_session_title($s)) ?><?= e($timeSuffix) ?>
+                                        <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e($headingLabel) ?>
                                     </div>
-                                    <i class="fa-solid fa-chevron-up text-muted lms-toggle-arrow"></i>
+                                    <i class="fa-solid fa-chevron-<?= $isExpanded ? 'up' : 'down' ?> text-muted lms-toggle-arrow"></i>
                                 </div>
 
-                                <div id="student-session-collapse-<?= (int) $s['id'] ?>" class="collapse show">
+                                <div id="student-session-collapse-<?= (int) $s['id'] ?>" class="collapse<?= $isExpanded ? ' show' : '' ?>">
                                     <div class="lms-session-card-body mt-2">
                                     <?php if ($isFuture && !$hasSummary && !$hasHw): ?>
                                         <div class="lms-session-future-notice text-danger fst-italic py-4 text-center">
@@ -266,26 +272,21 @@
                                         <!-- Pill 5: Tệp đính kèm -->
                                         <div class="lms-session-pill">
                                             <i class="fa-solid fa-paperclip me-2 text-muted"></i>
-                                            <div>
-                                                <div class="lms-pill-label">Tệp đính kèm:</div>
+                                            <div class="flex-grow-1 min-w-0">
+                                                <div class="lms-pill-label mb-1">Tệp đính kèm:</div>
                                                 <div class="lms-pill-value">
-                                                    <?php if (!empty($s['hw_attached_files'])): ?>
-                                                        <?php foreach ($s['hw_attached_files'] as $f): ?>
-                                                            <a href="<?= e(lms_upload_url((string) $f)) ?>" target="_blank" rel="noopener" class="d-inline-block me-2">
-                                                                <i class="fa-solid fa-download me-1"></i><?= e(basename((string) $f)) ?>
-                                                            </a>
-                                                        <?php endforeach; ?>
-                                                    <?php else: ?>
-                                                        <span class="text-muted">Trống</span>
-                                                    <?php endif; ?>
+                                                    <?php lms_component('file_grid', array(
+                                                        'files' => !empty($s['hw_attached_files']) ? $s['hw_attached_files'] : array(),
+                                                        'empty' => 'Trống',
+                                                    )); ?>
                                                 </div>
                                             </div>
                                         </div>
 
-                                        <!-- Nút Nộp BTVN -->
+                                        <!-- Nút Nộp / Xem BTVN -->
                                         <div class="mt-3">
                                             <a href="<?= e($sessionSubmitUrl) ?>" class="btn btn-lms w-100">
-                                                Nộp BTVN
+                                                <?= e($submitBtnLabel) ?>
                                             </a>
                                             <div class="text-center mt-2 small">
                                                 <?php if ($isGraded): ?>

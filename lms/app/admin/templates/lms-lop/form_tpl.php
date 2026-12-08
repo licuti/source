@@ -402,11 +402,13 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
                         <span class="text-dark fw-semibold small">Phạt GV</span>
                         <div style="width: 100px;">
                             <?php lms_component('form/addon_input', array(
-                                'name'     => 'hw_penalty_ticks',
-                                'value'    => lms_form_old($_POST, $row, 'hw_penalty_ticks', '1'),
+                                'id'       => 'fld-hw-deadline-ticks',
+                                'name'     => 'hw_deadline_ticks',
+                                'value'    => lms_form_old($_POST, $row, 'hw_deadline_ticks', '1'),
                                 'suffix'   => 'tick',
                                 'type'     => 'number',
                                 'min'      => 0,
+                                'max'      => 20,
                                 'class'    => 'text-center',
                                 'bare'     => true,
                             )); ?>
@@ -426,9 +428,28 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
 
                 <!-- 2. Hạn check BTVN -->
                 <?php
+                $curClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
+                $defaultCheckModeForType = ($curClassType === 'group') ? 'hours_after_submit' : 'before_next_session';
+                $rawCheckMode = lms_form_old($_POST, $row, 'hw_check_mode', '');
+                if ($rawCheckMode === '' || $rawCheckMode === null) {
+                    $rawCheckMode = (!empty($isEditMode) && (int) ($row['hw_check_hours'] ?? 0) <= 0)
+                        ? 'disabled'
+                        : $defaultCheckModeForType;
+                }
                 $hwCheckEnabled = !empty($_POST)
                     ? !empty($_POST['hw_check_enabled'])
-                    : (!empty($isEditMode) ? ((int) ($row['hw_check_hours'] ?? 0) > 0) : true);
+                    : (!empty($isEditMode)
+                        ? ($rawCheckMode !== 'disabled' && ($rawCheckMode === 'before_next_session' || (int) ($row['hw_check_hours'] ?? 0) > 0))
+                        : true);
+                $activeCheckMode = ($rawCheckMode === 'before_next_session' || $rawCheckMode === 'hours_after_submit')
+                    ? $rawCheckMode
+                    : $defaultCheckModeForType;
+                $hwCheckTimeValue = lms_form_old($_POST, $row, 'hw_check_time', '00:00');
+                if ($hwCheckTimeValue === null || $hwCheckTimeValue === '') {
+                    $hwCheckTimeValue = '00:00';
+                } elseif (strlen((string) $hwCheckTimeValue) >= 5) {
+                    $hwCheckTimeValue = substr((string) $hwCheckTimeValue, 0, 5);
+                }
                 $hwCheckHoursValue = lms_form_old($_POST, $row, 'hw_check_hours', '24');
                 if ((int) $hwCheckHoursValue <= 0) {
                     $hwCheckHoursValue = '24';
@@ -436,35 +457,55 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
                 ob_start();
                 ?>
                 <div class="d-flex flex-wrap align-items-center gap-2">
+                    <input type="hidden" id="fld-hw-check-mode" name="hw_check_mode" value="<?= e($activeCheckMode) ?>">
                     <!-- Toggle switch -->
                     <div class="form-check form-switch me-1 mb-0">
                         <input type="hidden" name="hw_check_enabled" value="0">
                         <input class="form-check-input" type="checkbox" id="sw-hw-check" name="hw_check_enabled" value="1" <?= $hwCheckEnabled ? 'checked' : '' ?> style="cursor: pointer;">
                     </div>
-                    <!-- Input số giờ -->
-                    <div style="width: 85px;" id="wrapper-hw-check" class="<?= $hwCheckEnabled ? '' : 'opacity-50' ?>">
-                        <?php lms_component('form/input', array(
-                            'type'    => 'number',
-                            'id'      => 'fld-hw-check',
-                            'name'    => 'hw_check_hours',
-                            'value'   => $hwCheckHoursValue,
-                            'class'   => 'text-center',
-                            'attrs'   => array('min' => 0, 'max' => 720),
-                            'bare'    => true,
-                        )); ?>
+                    <!-- Nhóm input chuyển đổi theo chế độ: 00:00 trước buổi tiếp theo (1-1) vs X giờ sau khi HS nộp (Nhóm) -->
+                    <div id="wrapper-hw-check" class="d-flex flex-wrap align-items-center gap-2<?= $hwCheckEnabled ? '' : ' opacity-50' ?>">
+                        <div id="hw-check-time-box" class="d-flex align-items-center gap-2" style="<?= $activeCheckMode === 'before_next_session' ? '' : 'display:none !important;' ?>">
+                            <div style="width: 120px;">
+                                <?php lms_component('form/input', array(
+                                    'type'    => 'time',
+                                    'id'      => 'fld-hw-check-time',
+                                    'name'    => 'hw_check_time',
+                                    'value'   => $hwCheckTimeValue,
+                                    'class'   => 'text-center',
+                                    'bare'    => true,
+                                )); ?>
+                            </div>
+                            <span class="text-muted small">trước buổi tiếp theo</span>
+                        </div>
+                        <div id="hw-check-hours-box" class="d-flex align-items-center gap-2" style="<?= $activeCheckMode === 'hours_after_submit' ? '' : 'display:none !important;' ?>">
+                            <div style="width: 85px;">
+                                <?php lms_component('form/input', array(
+                                    'type'    => 'number',
+                                    'id'      => 'fld-hw-check',
+                                    'name'    => 'hw_check_hours',
+                                    'value'   => $hwCheckHoursValue,
+                                    'class'   => 'text-center',
+                                    'attrs'   => array('min' => 0, 'max' => 720),
+                                    'bare'    => true,
+                                )); ?>
+                            </div>
+                            <span class="text-muted small">giờ kể từ khi hs nộp bài</span>
+                        </div>
                     </div>
-                    <span class="text-muted small">giờ trước buổi tiếp theo</span>
 
                     <!-- Phạt GV -->
                     <div class="ms-auto d-flex align-items-center gap-2">
                         <span class="text-dark fw-semibold small">Phạt GV</span>
                         <div style="width: 100px;">
                             <?php lms_component('form/addon_input', array(
-                                'name'     => 'hw_check_penalty_ticks',
-                                'value'    => lms_form_old($_POST, $row, 'hw_check_penalty_ticks', '1'),
+                                'id'       => 'fld-hw-check-ticks',
+                                'name'     => 'hw_check_ticks',
+                                'value'    => lms_form_old($_POST, $row, 'hw_check_ticks', '1'),
                                 'suffix'   => 'tick',
                                 'type'     => 'number',
                                 'min'      => 0,
+                                'max'      => 20,
                                 'class'    => 'text-center',
                                 'bare'     => true,
                             )); ?>
@@ -519,11 +560,13 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
                         <span class="text-dark fw-semibold small">Phạt GV</span>
                         <div style="width: 100px;">
                             <?php lms_component('form/addon_input', array(
-                                'name'     => 'test_penalty_ticks',
-                                'value'    => lms_form_old($_POST, $row, 'test_penalty_ticks', '1'),
+                                'id'       => 'fld-test-grace-ticks',
+                                'name'     => 'test_grace_ticks',
+                                'value'    => lms_form_old($_POST, $row, 'test_grace_ticks', '1'),
                                 'suffix'   => 'tick',
                                 'type'     => 'number',
                                 'min'      => 0,
+                                'max'      => 20,
                                 'class'    => 'text-center',
                                 'bare'     => true,
                             )); ?>
@@ -650,16 +693,35 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
         });
 
         // ---------- 5. Logic chuyển đổi Loại lớp: 1 kèm 1 vs Đông người ----------
+        var scanRules = <?= json_encode(isset($scanRules) ? $scanRules : array()) ?>;
         var $type = $('#fld-class-type');
         var $singleWrap = $('#wrapper-student-single');
         var $multiWrap = $('#wrapper-student-multi');
         var $singleSelect = $('#fld-student-single');
         var $multiSelect = $('#fld-student-multi');
         var $settingNote = $('#lms-setting-note');
+        var $hwCheckMode = $('#fld-hw-check-mode');
+        var $hwCheckTimeBox = $('#hw-check-time-box');
+        var $hwCheckHoursBox = $('#hw-check-hours-box');
+        var $hwCheckTimeInput = $('#fld-hw-check-time');
         var $hwCheckInput = $('#fld-hw-check');
+        var isInitialTypeSync = true;
+
+        function renderHwCheckMode(mode) {
+            $hwCheckMode.val(mode);
+            if (mode === 'before_next_session') {
+                $hwCheckTimeBox.attr('style', '');
+                $hwCheckHoursBox.attr('style', 'display:none !important;');
+            } else {
+                $hwCheckTimeBox.attr('style', 'display:none !important;');
+                $hwCheckHoursBox.attr('style', '');
+            }
+        }
 
         function onClassTypeChange() {
             var isGroup = ($type.val() === 'group');
+            var scopeKey = isGroup ? 'group' : 'one_on_one';
+            var rule = scanRules[scopeKey] || {};
 
             if (isGroup) {
                 // Lớp đông người
@@ -684,9 +746,6 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
                 }
 
                 $settingNote.text('mặc định cho lớp đông người:');
-                if (!isEditMode && ($hwCheckInput.val() === '0' || $hwCheckInput.val() === '')) {
-                    $hwCheckInput.val('24');
-                }
             } else {
                 // Lớp 1 kèm 1
                 $multiWrap.hide();
@@ -701,10 +760,34 @@ $currentClassType = lms_form_old($_POST, $row, 'class_type', 'one_on_one');
                 }
 
                 $settingNote.text('mặc định cho lớp 1-1:');
-                if (!isEditMode && $hwCheckInput.val() === '24') {
-                    $hwCheckInput.val('0');
+            }
+
+            if (isEditMode && isInitialTypeSync) {
+                renderHwCheckMode($hwCheckMode.val() || (isGroup ? 'hours_after_submit' : 'before_next_session'));
+            } else {
+                var targetMode = rule.hw_check_mode || (isGroup ? 'hours_after_submit' : 'before_next_session');
+                renderHwCheckMode(targetMode);
+                if (!isEditMode) {
+                    if (rule.hw_check_time && !$hwCheckTimeInput.val()) {
+                        $hwCheckTimeInput.val(String(rule.hw_check_time).slice(0, 5));
+                    }
+                    if (rule.hw_check_hours && (!$hwCheckInput.val() || $hwCheckInput.val() === '0')) {
+                        $hwCheckInput.val(String(rule.hw_check_hours));
+                    }
+                    if (!isInitialTypeSync) {
+                        if (rule.hw_deadline_ticks !== undefined) {
+                            $('#fld-hw-deadline-ticks').val(String(rule.hw_deadline_ticks));
+                        }
+                        if (rule.hw_check_ticks !== undefined) {
+                            $('#fld-hw-check-ticks').val(String(rule.hw_check_ticks));
+                        }
+                        if (rule.test_grace_ticks !== undefined) {
+                            $('#fld-test-grace-ticks').val(String(rule.test_grace_ticks));
+                        }
+                    }
                 }
             }
+            isInitialTypeSync = false;
         }
 
         $type.on('change', onClassTypeChange);

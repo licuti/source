@@ -40,7 +40,9 @@ Tai-lieu-phat-trien/
 │
 ├── 04-Kiem-Thu-Va-Kiem-Toan-Chat-Luong/   # Kế hoạch test, kết quả kiểm toán và nghiệm thu
 │   ├── 01-Test_Plan_MasterStudy.md         # Kế hoạch kiểm thử tự động 494 PHPUnit test cases
-│   └── 02-LMS-Code-Audit-Report.md         # Báo cáo kiểm toán mã nguồn & Phê duyệt Production Sign-off
+│   ├── 02-LMS-Code-Audit-Report.md         # Báo cáo kiểm toán mã nguồn & Phê duyệt Production Sign-off
+│   ├── 03-Khao-Sat-Va-Dac-Ta-Thong-Bao-LMS.md # Đặc tả & Nghiệm thu hệ thống thông báo 3 portal
+│   └── 04-Phan-Tich-Va-Ke-Hoach-Sua-Luong-Giao-Check-BTVN.md # Phân tích & Kế hoạch sửa luồng Giao – Check BTVN
 │
 ├── README.md                               # Trang mục lục điều hướng trung tâm (Tài liệu này)
 │
@@ -74,6 +76,8 @@ Tai-lieu-phat-trien/
 | **11** | [02-Huong-Dan-Phat-Trien-Page.md](03-Kien-Truc-Va-Co-So-Du-Lieu/02-Huong-Dan-Phat-Trien-Page.md) | Kỹ thuật | Quy chuẩn lập trình Router, Guard `can_edit`, Private File ACL, chống XSS/CSRF. |
 | **12** | [01-Test_Plan_MasterStudy.md](04-Kiem-Thu-Va-Kiem-Toan-Chat-Luong/01-Test_Plan_MasterStudy.md) | Kiểm thử | Kế hoạch & Danh mục kiểm thử 494 PHPUnit test cases, coverage và failure paths. |
 | **13** | [02-LMS-Code-Audit-Report.md](04-Kiem-Thu-Va-Kiem-Toan-Chat-Luong/02-LMS-Code-Audit-Report.md) | Kiểm toán | Báo cáo kiểm toán mã nguồn, kết quả xử lý các lỗi và chứng nhận Sign-off. |
+| **14** | [03-Khao-Sat-Va-Dac-Ta-Thong-Bao-LMS.md](04-Kiem-Thu-Va-Kiem-Toan-Chat-Luong/03-Khao-Sat-Va-Dac-Ta-Thong-Bao-LMS.md) | Kiểm toán | Khảo sát, đặc tả và nghiệm thu hệ thống thông báo chuông trên 3 portal. |
+| **15** | [04-Phan-Tich-Va-Ke-Hoach-Sua-Luong-Giao-Check-BTVN.md](04-Kiem-Thu-Va-Kiem-Toan-Chat-Luong/04-Phan-Tich-Va-Ke-Hoach-Sua-Luong-Giao-Check-BTVN.md) | Phân tích | Đối chiếu nghiệp vụ Giao – Check BTVN, chi tiết 9 hạng mục cần sửa & vị trí file. |
 
 ---
 

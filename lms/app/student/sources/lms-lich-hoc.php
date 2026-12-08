@@ -198,7 +198,13 @@ function lmlh_session()
         isset($session['hw_submission_status']) ? (string) $session['hw_submission_status'] : 'not_submitted'
     );
     $session['graded'] = !empty($session['hw_graded_at']);
-    $session['feedback_approved'] = ((string) (isset($session['ss_status']) ? $session['ss_status'] : '') === 'approved');
+    $ssStatus = isset($session['ss_status']) ? (string) $session['ss_status'] : '';
+    // BTVN-03: Hiển thị ngay nhận xét & ảnh chấm của GV cho HV, không cần Admin duyệt trước
+    $session['feedback_approved'] = !empty($session['hw_graded_at'])
+        || in_array($ssStatus, array('graded', 'approved'), true);
+    // BTVN-09 (Phase 3): Nạp luồng trao đổi BTVN nhiều đợt
+    $session['homework_entries'] = $svc->listHomeworkEntries($sessionId, $studentId);
+    $session['has_revision_pending'] = !empty($session['hw_graded_at']) && $ssStatus === 'submitted';
 
     $title         = 'Buổi học ' . lmlh_session_title($session);
     $template      = 'lms-lich-hoc/buoi';

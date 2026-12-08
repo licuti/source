@@ -342,26 +342,24 @@ $visibleSessions = isset($detail['visible_sessions']) && is_array($detail['visib
 
                             // Nếu cùng ngày có từ 2 buổi trở lên thì hiển thị thêm khung giờ
                             $hasMultiple = isset($visibleDateCounts[$sessionDate]) && $visibleDateCounts[$sessionDate] > 1;
-                            $timeSuffix = '';
-                            if ($hasMultiple && !empty($session['start_time']) && !empty($session['end_time'])) {
-                                $timeSuffix = ' (' . substr((string) $session['start_time'], 0, 5) . ' – ' . substr((string) $session['end_time'], 0, 5) . ')';
-                            }
+                            $headingLabel = lms_cal_session_heading_date($session, true, $hasMultiple);
+                            $isExpanded = !empty($session['is_expanded_default']);
                             ?>
                             <div class="col-md-6">
-                                <div class="lms-session-card-v2">
-                                    <div class="lms-session-card-header d-flex align-items-center justify-content-between"
+                                <div class="lms-session-card-v2<?= $isExpanded ? '' : ' is-collapsed' ?>">
+                                    <div class="lms-session-card-header d-flex align-items-center justify-content-between<?= $isExpanded ? '' : ' collapsed' ?>"
                                          role="button"
                                          data-bs-toggle="collapse"
                                          data-bs-target="#teacher-session-collapse-<?= (int) $session['id'] ?>"
-                                         aria-expanded="true"
+                                         aria-expanded="<?= $isExpanded ? 'true' : 'false' ?>"
                                          aria-controls="teacher-session-collapse-<?= (int) $session['id'] ?>">
                                         <div class="fw-bold">
-                                            <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e($dayLabel) ?> <?= e(date('d/m', $ts)) ?><?= e($timeSuffix) ?>
+                                            <i class="fa-regular fa-calendar-days me-2"></i>Buổi học <?= e($headingLabel) ?>
                                         </div>
-                                        <i class="fa-solid fa-chevron-up text-muted lms-toggle-arrow"></i>
+                                        <i class="fa-solid fa-chevron-<?= $isExpanded ? 'up' : 'down' ?> text-muted lms-toggle-arrow"></i>
                                     </div>
 
-                                    <div id="teacher-session-collapse-<?= (int) $session['id'] ?>" class="collapse show">
+                                    <div id="teacher-session-collapse-<?= (int) $session['id'] ?>" class="collapse<?= $isExpanded ? ' show' : '' ?>">
                                         <div class="lms-session-card-body mt-2">
                                         <?php if ($isFuture && !$hasSummary && !$hasHw): ?>
                                             <div class="lms-session-future-notice text-danger fst-italic py-4 text-center">
@@ -410,18 +408,13 @@ $visibleSessions = isset($detail['visible_sessions']) && is_array($detail['visib
 
                                             <div class="lms-session-pill">
                                                 <i class="fa-solid fa-paperclip me-2 text-muted"></i>
-                                                <div>
-                                                    <div class="lms-pill-label">Tệp đính kèm:</div>
+                                                <div class="flex-grow-1 min-w-0">
+                                                    <div class="lms-pill-label mb-1">Tệp đính kèm:</div>
                                                     <div class="lms-pill-value">
-                                                        <?php if (!empty($attachments)): ?>
-                                                            <?php foreach ($attachments as $file): ?>
-                                                                <a href="<?= e(lms_upload_url((string) $file)) ?>" target="_blank" rel="noopener" class="d-inline-block me-2">
-                                                                    <i class="fa-solid fa-download me-1"></i><?= e(basename((string) $file)) ?>
-                                                                </a>
-                                                            <?php endforeach; ?>
-                                                        <?php else: ?>
-                                                            <span class="text-muted">Trống</span>
-                                                        <?php endif; ?>
+                                                        <?php lms_component('file_grid', array(
+                                                            'files' => $attachments,
+                                                            'empty' => 'Trống',
+                                                        )); ?>
                                                     </div>
                                                 </div>
                                             </div>

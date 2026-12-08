@@ -386,4 +386,73 @@ class FileAccessServiceTest extends LmsTestCase
         $this->assertTrue($this->svc->canUserAccessFile($this->teacherUser1, $topicTestFile));
         $this->assertFalse($this->svc->canUserAccessFile($this->teacherUser2, $topicTestFile));
     }
+
+    /**
+     * BTVN-09 (Phase 3): Tệp đính kèm lưu trong db_lms_homework_entries.files
+     * (bài sửa đợt 2+ hoặc lượt nhận xét lịch sử không còn ở cột latest của session_students)
+     * vẫn phải được kiểm soát quyền truy cập chặt chẽ theo đúng chủ sở hữu.
+     */
+    public function testHomeworkEntriesFileAccessControl()
+    {
+        $this->db->safeExec(
+            "INSERT INTO db_lms_classes (class_code, program_id, subject_id, name, class_type, teacher_id, status) VALUES ('CLS_HWE', ?, ?, 'Class HW Entries', 'one_on_one', ?, 'active')",
+            array($this->programId, $this->subjectId, $this->teacherUser1['id'])
+        );
+        $clsId = (int) $this->db->insertId;
+
+        $this->db->safeExec(
+            "INSERT INTO db_lms_sessions (class_id, teacher_id, session_date, status) VALUES (?, ?, '2026-12-05', 'finished')",
+            array($clsId, $this->teacherUser1['id'])
+        );
+        $sessionId = (int) $this->db->insertId;
+
+        $this->db->safeExec(
+            "INSERT INTO db_lms_session_students (session_id, student_id, status) VALUES (?, ?, 'graded')",
+            array($sessionId, $this->studentUser1['id'])
+        );
+        $ssId = (int) $this->db->insertId;
+
+        $revSubPath = 'hw/202612/revision_round2_secret.pdf';
+        $revFbPath  = 'feedback/202612/feedback_round2_secret.pdf';
+
+        // Chỉ lưu trong db_lms_homework_entries (không lưu trên db_lms_session_students)
+        $this->db->insert('db_lms_homework_entries', array(
+            'session_student_id' => $ssId,
+            'session_id'         => $sessionId,
+            'student_id'         => $this->studentUser1['id'],
+            'author_user_id'     => $this->studentUser1['id'],
+            'author_role'        => 'student',
+            'entry_type'         => 'submission',
+            'round_no'           => 2,
+            'content'            => 'Bài sửa đợt 2',
+            'files'              => json_encode(array($revSubPath)),
+        ));
+        $this->db->insert('db_lms_homework_entries', array(
+            'session_student_id' => $ssId,
+            'session_id'         => $sessionId,
+            'student_id'         => $this->studentUser1['id'],
+            'author_user_id'     => $this->teacherUser1['id'],
+            'author_role'        => 'teacher',
+            'entry_type'         => 'feedback',
+            'round_no'           => 2,
+            'content'            => 'Nhận xét đợt 2',
+            'files'              => json_encode(array($revFbPath)),
+        ));
+
+        // Đúng chủ sở hữu (Student 1, Teacher 1, Admin) -> được phép
+        $this->assertTrue($this->svc->canUserAccessFile($this->studentUser1, $revSubPath));
+        $this->assertTrue($this->svc->canUserAccessFile($this->studentUser1, $revFbPath));
+        $this->assertTrue($this->svc->canUserAccessFile($this->teacherUser1, $revSubPath));
+        $this->assertTrue($this->svc->canUserAccessFile($this->teacherUser1, $revFbPath));
+        $this->assertTrue($this->svc->canUserAccessFile($this->adminUser, $revSubPath));
+        $this->assertTrue($this->svc->canUserAccessFile($this->adminUser, $revFbPath));
+
+        // Người khác (Student 2, Teacher 2, khách) -> bị chặn 100%
+        $this->assertFalse($this->svc->canUserAccessFile($this->studentUser2, $revSubPath));
+        $this->assertFalse($this->svc->canUserAccessFile($this->studentUser2, $revFbPath));
+        $this->assertFalse($this->svc->canUserAccessFile($this->teacherUser2, $revSubPath));
+        $this->assertFalse($this->svc->canUserAccessFile($this->teacherUser2, $revFbPath));
+        $this->assertFalse($this->svc->canUserAccessFile(null, $revSubPath));
+        $this->assertFalse($this->svc->canUserAccessFile(null, $revFbPath));
+    }
 }

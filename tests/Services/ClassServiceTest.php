@@ -1072,4 +1072,173 @@ class ClassServiceTest extends LmsTestCase
         $this->assertArrayHasKey('finished', \Lms\ClassService::CLASS_STATUSES);
         $this->assertArrayHasKey('cancelled', \Lms\ClassService::CLASS_STATUSES);
     }
+
+    public function testCreateAndUpdateClassPersistsCustomPenaltyTicksAndCheckMode()
+    {
+        // BTVN-07 & BTVN-08: Tạo lớp 1-1 với số tick phạt tùy chỉnh & chế độ 00:00 trước buổi tiếp theo
+        $classId = $this->svc->createClass(array(
+            'program_id'          => $this->programId,
+            'subject_id'          => $this->subjectId,
+            'teacher_id'          => $this->teacherId,
+            'class_type'          => 'one_on_one',
+            'name'                => 'Lớp 1-1 custom ticks',
+            'price_per_session'   => 500000,
+            'total_sessions'      => 10,
+            'hw_deadline_enabled' => 1,
+            'hw_deadline_time'    => '12:00',
+            'hw_deadline_ticks'   => 2,
+            'hw_check_enabled'    => 1,
+            'hw_check_mode'       => 'before_next_session',
+            'hw_check_time'       => '00:00',
+            'hw_check_ticks'      => 3,
+            'test_grace_enabled'  => 1,
+            'test_grace_hours'    => 48,
+            'test_grace_ticks'    => 0,
+            'student_ids'         => array($this->student1),
+        ));
+        $this->assertGreaterThan(0, $classId, 'Lỗi tạo lớp: ' . implode('; ', $this->svc->errors()));
+
+        $cls = $this->svc->getClass($classId);
+        $this->assertSame(2, (int) $cls['hw_deadline_ticks']);
+        $this->assertSame('before_next_session', (string) $cls['hw_check_mode']);
+        $this->assertSame('00:00:00', (string) $cls['hw_check_time']);
+        $this->assertSame(3, (int) $cls['hw_check_ticks']);
+        $this->assertSame(0, (int) $cls['test_grace_ticks']);
+
+        // Snapshot sang db_lms_course_cycles khớp hoàn toàn
+        $cycle = $this->db->safeFetchOne(
+            'select hw_deadline_ticks, hw_check_mode, hw_check_time, hw_check_ticks, test_grace_ticks'
+            . ' from db_lms_course_cycles where class_id = ? order by id desc limit 1',
+            array($classId)
+        );
+        $this->assertNotEmpty($cycle);
+        $this->assertSame(2, (int) $cycle['hw_deadline_ticks']);
+        $this->assertSame('before_next_session', (string) $cycle['hw_check_mode']);
+        $this->assertSame('00:00:00', (string) $cycle['hw_check_time']);
+        $this->assertSame(3, (int) $cycle['hw_check_ticks']);
+        $this->assertSame(0, (int) $cycle['test_grace_ticks']);
+
+        // Cập nhật qua alias cũ từ form + tắt hạn check BTVN
+        $ok = $this->svc->updateClass($classId, array(
+            'program_id'             => $this->programId,
+            'subject_id'             => $this->subjectId,
+            'teacher_id'             => $this->teacherId,
+            'class_type'             => 'one_on_one',
+            'name'                   => 'Lớp 1-1 custom ticks updated',
+            'price_per_session'      => 500000,
+            'total_sessions'         => 10,
+            'hw_deadline_enabled'    => 1,
+            'hw_deadline_time'       => '14:00',
+            'hw_penalty_ticks'       => 4,
+            'hw_check_enabled'       => 0,
+            'hw_check_penalty_ticks' => 2,
+            'test_grace_enabled'     => 1,
+            'test_grace_hours'       => 72,
+            'test_penalty_ticks'     => 1,
+            'student_ids'            => array($this->student1),
+        ));
+        $this->assertTrue($ok);
+
+        $clsAfter = $this->svc->getClass($classId);
+        $this->assertSame(4, (int) $clsAfter['hw_deadline_ticks']);
+        $this->assertSame('disabled', (string) $clsAfter['hw_check_mode']);
+        $this->assertSame(0, (int) $clsAfter['hw_check_hours']);
+        $this->assertSame(2, (int) $clsAfter['hw_check_ticks']);
+        $this->assertSame(1, (int) $clsAfter['test_grace_ticks']);
+
+        // Lớp nhóm mặc định dùng hours_after_submit (24h)
+        $groupId = $this->svc->createClass(array(
+            'program_id'        => $this->programId,
+            'subject_id'        => $this->subjectId,
+            'teacher_id'        => $this->teacherId,
+            'class_type'        => 'group',
+            'name'              => 'Lớp nhóm mặc định',
+            'price_per_session' => 300000,
+            'student_ids'       => array($this->student1, $this->student2),
+        ));
+        $this->assertGreaterThan(0, $groupId);
+        $groupCls = $this->svc->getClass($groupId);
+        $this->assertSame('hours_after_submit', (string) $groupCls['hw_check_mode']);
+        $this->assertSame(24, (int) $groupCls['hw_check_hours']);
+    }
+
+    public function testCompletedCycleSnapshotRemainsImmutableWhenClassSettingsChange()
+    {
+        // BTVN-07: Khi khóa 1 đã đóng (completed), sửa cấu hình tick/mode của lớp KHÔNG được làm thay đổi snapshot khóa 1
+        $classId = $this->svc->createClass(array(
+            'program_id'          => $this->programId,
+            'subject_id'          => $this->subjectId,
+            'teacher_id'          => $this->teacherId,
+            'class_type'          => 'one_on_one',
+            'name'                => 'Lớp snapshot bất biến',
+            'price_per_session'   => 500000,
+            'total_sessions'      => 8,
+            'hw_deadline_enabled' => 1,
+            'hw_deadline_time'    => '12:00',
+            'hw_deadline_ticks'   => 2,
+            'hw_check_enabled'    => 1,
+            'hw_check_mode'       => 'before_next_session',
+            'hw_check_time'       => '00:00',
+            'hw_check_ticks'      => 3,
+            'test_grace_enabled'  => 1,
+            'test_grace_hours'    => 48,
+            'test_grace_ticks'    => 2,
+            'student_ids'         => array($this->student1),
+        ));
+        $this->assertGreaterThan(0, $classId);
+
+        $cycle1 = $this->db->safeFetchOne(
+            'select id from db_lms_course_cycles where class_id = ? and cycle_no = 1 limit 1',
+            array($classId)
+        );
+        $cycle1Id = (int) $cycle1['id'];
+        $this->assertGreaterThan(0, $cycle1Id);
+
+        $cycleSvc = new \Lms\CourseCycleService($this->db);
+        $this->assertTrue($cycleSvc->closeCycle($cycle1Id, 'completed'));
+        $cycle2Id = $cycleSvc->createCycleFromClass($classId, array(
+            'total_sessions' => 8,
+            'start_date'     => date('Y-m-d'),
+        ));
+        $this->assertGreaterThan(0, $cycle2Id);
+
+        // Sửa cấu hình lớp sau khi khóa 1 đã hoàn thành
+        $ok = $this->svc->updateClass($classId, array(
+            'program_id'          => $this->programId,
+            'subject_id'          => $this->subjectId,
+            'teacher_id'          => $this->teacherId,
+            'class_type'          => 'one_on_one',
+            'name'                => 'Lớp snapshot bất biến (đã đổi)',
+            'price_per_session'   => 500000,
+            'total_sessions'      => 8,
+            'hw_deadline_enabled' => 1,
+            'hw_deadline_time'    => '15:00',
+            'hw_deadline_ticks'   => 5,
+            'hw_check_enabled'    => 1,
+            'hw_check_mode'       => 'hours_after_submit',
+            'hw_check_hours'      => 12,
+            'hw_check_ticks'      => 0,
+            'test_grace_enabled'  => 1,
+            'test_grace_hours'    => 24,
+            'test_grace_ticks'    => 4,
+            'student_ids'         => array($this->student1),
+        ));
+        $this->assertTrue($ok);
+
+        // Khóa 1 (completed) giữ nguyên 100% snapshot ban đầu
+        $c1After = $this->db->safeFetchOne('select * from db_lms_course_cycles where id = ?', array($cycle1Id));
+        $this->assertSame(2, (int) $c1After['hw_deadline_ticks']);
+        $this->assertSame('before_next_session', (string) $c1After['hw_check_mode']);
+        $this->assertSame('00:00:00', (string) $c1After['hw_check_time']);
+        $this->assertSame(3, (int) $c1After['hw_check_ticks']);
+        $this->assertSame(2, (int) $c1After['test_grace_ticks']);
+
+        // Khóa 2 (active) đồng bộ theo cấu hình mới
+        $c2After = $this->db->safeFetchOne('select * from db_lms_course_cycles where id = ?', array($cycle2Id));
+        $this->assertSame(5, (int) $c2After['hw_deadline_ticks']);
+        $this->assertSame('hours_after_submit', (string) $c2After['hw_check_mode']);
+        $this->assertSame(12, (int) $c2After['hw_check_hours']);
+        $this->assertSame(0, (int) $c2After['hw_check_ticks']);
+        $this->assertSame(4, (int) $c2After['test_grace_ticks']);
+    }
 }

@@ -130,13 +130,16 @@ class TickService extends LmsService
 
         $rows = $this->db->safeFetch(
             'select s.id, s.class_id, s.teacher_id, s.session_date,'
+            . ' coalesce(cc.hw_deadline_ticks, c.hw_deadline_ticks) as hw_deadline_ticks,'
             . ' DATE(s.session_date + INTERVAL 1 DAY) as violation_date'
             . ' from db_lms_sessions s'
             . ' join db_lms_classes c on c.id = s.class_id and c.deleted_at is null'
+            . ' left join db_lms_course_cycles cc on cc.id = s.cycle_id'
             . ' where s.status = ? and s.summary_submitted_at is null'
             . ' and s.is_summary_late = 0'
-            . ' and c.hw_deadline_time is not null'
-            . ' and ADDTIME(s.session_date + INTERVAL 1 DAY, c.hw_deadline_time) < NOW()',
+            . ' and coalesce(cc.hw_deadline_time, c.hw_deadline_time) is not null'
+            . ' and coalesce(cc.hw_deadline_ticks, c.hw_deadline_ticks) > 0'
+            . ' and ADDTIME(s.session_date + INTERVAL 1 DAY, coalesce(cc.hw_deadline_time, c.hw_deadline_time)) < NOW()',
             array('finished')
         );
 
@@ -149,6 +152,10 @@ class TickService extends LmsService
             $sessionId = (int) $row['id'];
             $teacherId = (int) $row['teacher_id'];
             $violationDate = (string) $row['violation_date'];
+            $tickAmount = isset($row['hw_deadline_ticks']) ? (int) $row['hw_deadline_ticks'] : 1;
+            if ($tickAmount <= 0) {
+                continue;
+            }
 
             $this->db->beginTransaction();
             try {
@@ -174,7 +181,7 @@ class TickService extends LmsService
                     'teacher_id'     => $teacherId,
                     'class_id'       => (int) $row['class_id'],
                     'session_id'     => $sessionId,
-                    'tick_amount'    => 1,
+                    'tick_amount'    => $tickAmount,
                     'reason'         => self::REASON_LESSON_SUMMARY,
                     'note'           => null,
                     'auto_generated' => 1,
@@ -191,7 +198,12 @@ class TickService extends LmsService
                     'violations',
                     $violationId,
                     null,
-                    array('session_id' => $sessionId, 'teacher_id' => $teacherId, 'violation_date' => $violationDate),
+                    array(
+                        'session_id'     => $sessionId,
+                        'teacher_id'     => $teacherId,
+                        'tick_amount'    => $tickAmount,
+                        'violation_date' => $violationDate,
+                    ),
                     'system_cron'
                 );
 
@@ -205,7 +217,7 @@ class TickService extends LmsService
                         $teacherId,
                         'violation_tick_late_summary',
                         'Ghi nhận vi phạm cập nhật buổi học trễ hạn',
-                        'Buổi học ngày ' . date('d/m/Y', strtotime((string) $row['session_date'])) . ' của lớp ' . $className . ' đã quá hạn cập nhật tóm tắt và giao BTVN (ghi nhận 1 tick vi phạm).',
+                        'Buổi học ngày ' . date('d/m/Y', strtotime((string) $row['session_date'])) . ' của lớp ' . $className . ' đã quá hạn cập nhật tóm tắt và giao BTVN (ghi nhận ' . $tickAmount . ' tick vi phạm).',
                         function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-vi-pham') : 'lms/teacher/lms-vi-pham'
                     );
                 } catch (\Throwable $ne) {
@@ -247,21 +259,55 @@ class TickService extends LmsService
             'errors'     => 0,
         );
 
-        // Group theo session: buổi nào có ít nhất 1 HV nộp trễ hạn chấm → 1 tick.
-        $rows = $this->db->safeFetch(
-            'select ses.id as session_id, ses.class_id, ses.teacher_id, ses.session_date,'
-            . ' min(ss.hw_submitted_at) as first_submitted_at,'
-            . ' c.hw_check_hours'
+        // BTVN-07 & BTVN-08: quét bài nộp đúng hạn (bỏ qua submitted_late & hw_check_mode = disabled),
+        // tính hạn chấm thống nhất qua SessionService::computeGradingDeadline() rồi gom 1 vi phạm / buổi.
+        $rawRows = $this->db->safeFetch(
+            'select ss.id as ss_id, ss.session_id, ss.hw_submitted_at, ss.hw_submission_status,'
+            . ' ses.class_id, ses.cycle_id, ses.teacher_id, ses.session_date,'
+            . ' c.class_type,'
+            . ' coalesce(cc.hw_check_mode, c.hw_check_mode) as hw_check_mode,'
+            . ' coalesce(cc.hw_check_time, c.hw_check_time) as hw_check_time,'
+            . ' coalesce(cc.hw_check_hours, c.hw_check_hours) as hw_check_hours,'
+            . ' coalesce(cc.hw_check_ticks, c.hw_check_ticks) as hw_check_ticks'
             . ' from db_lms_session_students ss'
             . ' join db_lms_sessions ses on ses.id = ss.session_id'
             . ' join db_lms_classes c on c.id = ses.class_id and c.deleted_at is null'
+            . ' left join db_lms_course_cycles cc on cc.id = ses.cycle_id'
             . ' where ss.status = ? and ss.hw_graded_at is null and ss.is_graded_late = 0'
-            . ' and c.hw_check_hours > 0'
-            . ' and DATE_ADD(ss.hw_submitted_at, INTERVAL c.hw_check_hours HOUR) < NOW()'
-            . ' group by ses.id, ses.class_id, ses.teacher_id, ses.session_date, c.hw_check_hours',
-            array('submitted')
+            . ' and (ss.hw_submission_status is null or ss.hw_submission_status <> ?)'
+            . ' and coalesce(cc.hw_check_mode, c.hw_check_mode) <> ?'
+            . ' and coalesce(cc.hw_check_ticks, c.hw_check_ticks) > 0'
+            . ' order by ses.id asc, ss.hw_submitted_at asc',
+            array('submitted', 'submitted_late', 'disabled')
         );
 
+        $sessionSvc = new SessionService($this->db);
+        $nowStr = $this->now();
+        $grouped = array();
+
+        foreach ($rawRows as $r) {
+            $deadline = $sessionSvc->computeGradingDeadline($r);
+            if ($deadline === null || strcmp($nowStr, $deadline) <= 0) {
+                continue;
+            }
+            $sid = (int) $r['session_id'];
+            if (!isset($grouped[$sid])) {
+                $grouped[$sid] = array(
+                    'session_id'     => $sid,
+                    'class_id'       => (int) $r['class_id'],
+                    'teacher_id'     => (int) $r['teacher_id'],
+                    'session_date'   => (string) $r['session_date'],
+                    'hw_check_ticks' => (int) $r['hw_check_ticks'],
+                    'deadline'       => $deadline,
+                    'ss_ids'         => array(),
+                );
+            } elseif (strcmp($deadline, $grouped[$sid]['deadline']) < 0) {
+                $grouped[$sid]['deadline'] = $deadline;
+            }
+            $grouped[$sid]['ss_ids'][] = (int) $r['ss_id'];
+        }
+
+        $rows = array_values($grouped);
         $stats['candidates'] = count($rows);
         if ($dryRun || empty($rows)) {
             return $stats;
@@ -271,15 +317,20 @@ class TickService extends LmsService
             $sessionId = (int) $row['session_id'];
             $teacherId = (int) $row['teacher_id'];
             $classId   = (int) $row['class_id'];
-            $checkHours = (int) $row['hw_check_hours'];
+            $tickAmount = (int) $row['hw_check_ticks'];
+            if ($tickAmount <= 0) {
+                continue;
+            }
 
             // Ngày quá hạn chấm (deterministic theo session → idempotent).
-            $dueTs = strtotime((string) $row['first_submitted_at'] . ' +' . max(0, $checkHours) . ' hours');
+            $dueTs = strtotime((string) $row['deadline']);
             if ($dueTs === false) {
                 $stats['errors']++;
                 continue;
             }
             $violationDate = date('Y-m-d', $dueTs);
+            $ssIds = $row['ss_ids'];
+            $ssPlaceholders = implode(',', array_fill(0, count($ssIds), '?'));
 
             $this->db->beginTransaction();
             try {
@@ -289,24 +340,20 @@ class TickService extends LmsService
                     array($teacherId, $sessionId, self::REASON_HW_GRADING, $violationDate)
                 );
                 if (!empty($exists)) {
-                    $this->db->update(
-                        'db_lms_session_students',
-                        array('is_graded_late' => 1),
-                        'session_id = ? and status = ? and hw_graded_at is null',
-                        array($sessionId, 'submitted')
+                    $this->db->safeExec(
+                        'update db_lms_session_students set is_graded_late = 1 where id in (' . $ssPlaceholders . ')',
+                        $ssIds
                     );
                     $this->db->commit();
                     continue;
                 }
 
-                // Đánh dấu trễ cho mọi HV nộp nhưng chưa chấm của buổi này.
-                $ok = $this->db->update(
-                    'db_lms_session_students',
-                    array('is_graded_late' => 1),
-                    'session_id = ? and status = ? and hw_graded_at is null',
-                    array($sessionId, 'submitted')
+                // Đánh dấu trễ cho các HV nộp đúng hạn nhưng quá hạn chấm của buổi này.
+                $ok = $this->db->safeExec(
+                    'update db_lms_session_students set is_graded_late = 1 where id in (' . $ssPlaceholders . ')',
+                    $ssIds
                 );
-                if (!$ok) {
+                if ($ok === false) {
                     throw new \RuntimeException('Không cập nhật được is_graded_late.');
                 }
 
@@ -314,7 +361,7 @@ class TickService extends LmsService
                     'teacher_id'     => $teacherId,
                     'class_id'       => $classId,
                     'session_id'     => $sessionId,
-                    'tick_amount'    => 1,
+                    'tick_amount'    => $tickAmount,
                     'reason'         => self::REASON_HW_GRADING,
                     'note'           => null,
                     'auto_generated' => 1,
@@ -331,7 +378,12 @@ class TickService extends LmsService
                     'violations',
                     $violationId,
                     null,
-                    array('session_id' => $sessionId, 'teacher_id' => $teacherId, 'violation_date' => $violationDate),
+                    array(
+                        'session_id'     => $sessionId,
+                        'teacher_id'     => $teacherId,
+                        'tick_amount'    => $tickAmount,
+                        'violation_date' => $violationDate,
+                    ),
                     'system_cron'
                 );
 
@@ -345,7 +397,7 @@ class TickService extends LmsService
                         $teacherId,
                         'violation_tick_late_grading',
                         'Ghi nhận vi phạm quá hạn chấm BTVN',
-                        'Buổi học ngày ' . date('d/m/Y', strtotime((string) $row['session_date'])) . ' của lớp ' . $className . ' đã quá hạn chấm bài nhưng chưa hoàn thành (ghi nhận 1 tick vi phạm).',
+                        'Buổi học ngày ' . date('d/m/Y', strtotime((string) $row['session_date'])) . ' của lớp ' . $className . ' đã quá hạn chấm bài nhưng chưa hoàn thành (ghi nhận ' . $tickAmount . ' tick vi phạm).',
                         function_exists('lms_url_to') ? lms_url_to('teacher', 'lms-vi-pham') : 'lms/teacher/lms-vi-pham'
                     );
                 } catch (\Throwable $ne) {
@@ -471,6 +523,153 @@ class TickService extends LmsService
     }
 
     /**
+     * Quét bài test/minitest đã nộp đúng hạn nhưng GV chưa chấm sau test_grace_hours (BTVN-07).
+     * Gom 1 vi phạm / test, ghi đúng test_grace_ticks của chu kỳ/lớp (bỏ qua nếu <= 0).
+     *
+     * @param bool $dryRun
+     * @return array array('dry_run', 'candidates', 'ticked', 'errors')
+     */
+    public function scanLateTestGrading($dryRun = false)
+    {
+        $stats = array(
+            'dry_run'    => (bool) $dryRun,
+            'candidates' => 0,
+            'ticked'     => 0,
+            'errors'     => 0,
+        );
+
+        $rawRows = $this->db->safeFetch(
+            'select ts.id as sub_id, ts.test_id, ts.submitted_at, ts.submission_status,'
+            . ' te.class_id, te.cycle_id, te.title,'
+            . ' coalesce(cc.teacher_id, c.teacher_id) as teacher_id,'
+            . ' coalesce(cc.test_grace_hours, c.test_grace_hours) as test_grace_hours,'
+            . ' coalesce(cc.test_grace_ticks, c.test_grace_ticks) as test_grace_ticks'
+            . ' from db_lms_test_submissions ts'
+            . ' join db_lms_tests te on te.id = ts.test_id'
+            . ' join db_lms_classes c on c.id = te.class_id and c.deleted_at is null'
+            . ' left join db_lms_course_cycles cc on cc.id = te.cycle_id'
+            . ' where ts.submitted_at is not null and ts.graded_at is null and ts.is_graded_late = 0'
+            . ' and (ts.submission_status is null or ts.submission_status <> ?)'
+            . ' and coalesce(cc.test_grace_hours, c.test_grace_hours) > 0'
+            . ' and coalesce(cc.test_grace_ticks, c.test_grace_ticks) > 0'
+            . ' and DATE_ADD(ts.submitted_at, INTERVAL coalesce(cc.test_grace_hours, c.test_grace_hours) HOUR) < NOW()'
+            . ' order by te.id asc, ts.submitted_at asc',
+            array('submitted_late')
+        );
+
+        $grouped = array();
+        foreach ($rawRows as $r) {
+            $tid = (int) $r['test_id'];
+            $graceHours = (int) $r['test_grace_hours'];
+            $dueTs = strtotime((string) $r['submitted_at'] . ' +' . max(0, $graceHours) . ' hours');
+            if ($dueTs === false) {
+                $stats['errors']++;
+                continue;
+            }
+            $dueStr = date('Y-m-d H:i:s', $dueTs);
+            if (!isset($grouped[$tid])) {
+                $grouped[$tid] = array(
+                    'test_id'          => $tid,
+                    'class_id'         => (int) $r['class_id'],
+                    'teacher_id'       => (int) $r['teacher_id'],
+                    'title'            => (string) ($r['title'] ?? ''),
+                    'test_grace_ticks' => (int) $r['test_grace_ticks'],
+                    'deadline'         => $dueStr,
+                    'sub_ids'          => array(),
+                );
+            } elseif (strcmp($dueStr, $grouped[$tid]['deadline']) < 0) {
+                $grouped[$tid]['deadline'] = $dueStr;
+            }
+            $grouped[$tid]['sub_ids'][] = (int) $r['sub_id'];
+        }
+
+        $rows = array_values($grouped);
+        $stats['candidates'] = count($rows);
+        if ($dryRun || empty($rows)) {
+            return $stats;
+        }
+
+        foreach ($rows as $row) {
+            $testId     = (int) $row['test_id'];
+            $teacherId  = (int) $row['teacher_id'];
+            $classId    = (int) $row['class_id'];
+            $tickAmount = (int) $row['test_grace_ticks'];
+            if ($teacherId <= 0 || $tickAmount <= 0) {
+                continue;
+            }
+            $violationDate = substr((string) $row['deadline'], 0, 10);
+            $marker = '[test#' . $testId . ']';
+            $subIds = $row['sub_ids'];
+            $ph = implode(',', array_fill(0, count($subIds), '?'));
+
+            $this->db->beginTransaction();
+            try {
+                $exists = $this->db->safeFetchOne(
+                    'select id from db_lms_violations'
+                    . ' where teacher_id = ? and class_id = ? and reason = ? and violation_date = ? and note like ? limit 1',
+                    array($teacherId, $classId, self::REASON_TEST_GRADING, $violationDate, '%' . $marker . '%')
+                );
+                if (!empty($exists)) {
+                    $this->db->safeExec(
+                        'update db_lms_test_submissions set is_graded_late = 1 where id in (' . $ph . ')',
+                        $subIds
+                    );
+                    $this->db->commit();
+                    continue;
+                }
+
+                $ok = $this->db->safeExec(
+                    'update db_lms_test_submissions set is_graded_late = 1 where id in (' . $ph . ')',
+                    $subIds
+                );
+                if ($ok === false) {
+                    throw new \RuntimeException('Không cập nhật được is_graded_late cho test submission.');
+                }
+
+                $note = $marker . ($row['title'] !== '' ? ' Quá hạn chấm bài test: ' . $row['title'] : ' Quá hạn chấm bài test');
+                $ok = $this->db->insert('db_lms_violations', array(
+                    'teacher_id'     => $teacherId,
+                    'class_id'       => $classId,
+                    'session_id'     => null,
+                    'tick_amount'    => $tickAmount,
+                    'reason'         => self::REASON_TEST_GRADING,
+                    'note'           => $note,
+                    'auto_generated' => 1,
+                    'violation_date' => $violationDate,
+                    'created_by'     => null,
+                ));
+                if (!$ok) {
+                    throw new \RuntimeException('Không insert được violation late_test_grading.');
+                }
+
+                $violationId = (int) $this->db->insertId;
+                $this->audit(
+                    'tick_late_test_grading',
+                    'violations',
+                    $violationId,
+                    null,
+                    array(
+                        'test_id'        => $testId,
+                        'teacher_id'     => $teacherId,
+                        'tick_amount'    => $tickAmount,
+                        'violation_date' => $violationDate,
+                    ),
+                    'system_cron'
+                );
+
+                $this->db->commit();
+                $stats['ticked']++;
+            } catch (\Exception $e) {
+                $this->db->rollBack();
+                $stats['errors']++;
+                error_log('[LMS tick late_test_grading] test=' . $testId . ': ' . $e->getMessage());
+            }
+        }
+
+        return $stats;
+    }
+
+    /**
      * Chạy toàn bộ pipeline cron (theo thứ tự BR).
      *
      * @param bool $dryRun
@@ -482,6 +681,7 @@ class TickService extends LmsService
             'close_past_sessions'   => $this->closePastSessions($dryRun),
             'late_lesson_summary'   => $this->scanLateLessonSummary($dryRun),
             'late_hw_grading'       => $this->scanLateHwGrading($dryRun),
+            'late_test_grading'     => $this->scanLateTestGrading($dryRun),
             'tick_penalty'          => $this->evaluateTickPenalty($dryRun),
             'session_reminders'     => $this->sendUpcomingSessionReminders($dryRun),
         );
@@ -1237,7 +1437,9 @@ class TickService extends LmsService
                 'hw_deadline_time'    => '12:00',
                 'hw_deadline_ticks'   => 1,
                 'hw_check_enabled'    => 1,
-                'hw_check_hours'      => 0,
+                'hw_check_mode'       => 'before_next_session',
+                'hw_check_time'       => '00:00',
+                'hw_check_hours'      => 24,
                 'hw_check_ticks'      => 1,
                 'test_grace_enabled'  => 1,
                 'test_grace_hours'    => 72,
@@ -1248,6 +1450,8 @@ class TickService extends LmsService
                 'hw_deadline_time'    => '12:00',
                 'hw_deadline_ticks'   => 1,
                 'hw_check_enabled'    => 1,
+                'hw_check_mode'       => 'hours_after_submit',
+                'hw_check_time'       => '00:00',
                 'hw_check_hours'      => 24,
                 'hw_check_ticks'      => 1,
                 'test_grace_enabled'  => 1,
@@ -1314,7 +1518,26 @@ class TickService extends LmsService
         }
 
         $hwCheckEnabled = !empty($in['hw_check_enabled']) ? 1 : 0;
-        $hwCheckHours   = isset($in['hw_check_hours']) ? (int) $in['hw_check_hours'] : ($scope === 'group' ? 24 : 0);
+        $defaultCheckMode = ($scope === 'one_on_one') ? 'before_next_session' : 'hours_after_submit';
+        $rawCheckMode = isset($in['hw_check_mode']) ? trim((string) $in['hw_check_mode']) : $defaultCheckMode;
+        if (!in_array($rawCheckMode, array('before_next_session', 'hours_after_submit'), true)) {
+            $rawCheckMode = $defaultCheckMode;
+        }
+        $hwCheckTime = isset($in['hw_check_time'])
+            ? trim((string) $in['hw_check_time'])
+            : (isset($target['hw_check_time']) ? (string) $target['hw_check_time'] : '00:00');
+        if (preg_match('/^(\d{2}:\d{2}):\d{2}$/', $hwCheckTime, $m2)) {
+            $hwCheckTime = $m2[1];
+        }
+        if ($rawCheckMode === 'before_next_session') {
+            if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $hwCheckTime)) {
+                $this->addError('hw_check_time', 'Giờ hạn check BTVN không hợp lệ (HH:MM).');
+                return false;
+            }
+        }
+        $hwCheckHours   = isset($in['hw_check_hours'])
+            ? (int) $in['hw_check_hours']
+            : (isset($target['hw_check_hours']) ? (int) $target['hw_check_hours'] : 24);
         if ($hwCheckHours < 0 || $hwCheckHours > 720) {
             $this->addError('hw_check_hours', 'Số giờ hạn check BTVN phải từ 0 đến 720.');
             return false;
@@ -1329,6 +1552,8 @@ class TickService extends LmsService
         $target['hw_deadline_time']    = $hwDeadlineTime;
         $target['hw_deadline_ticks']   = $hwDeadlineTicks;
         $target['hw_check_enabled']    = $hwCheckEnabled;
+        $target['hw_check_mode']       = $rawCheckMode;
+        $target['hw_check_time']       = $hwCheckTime;
         $target['hw_check_hours']      = $hwCheckHours;
         $target['hw_check_ticks']      = $hwCheckTicks;
 

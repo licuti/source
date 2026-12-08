@@ -257,8 +257,13 @@ class CourseCycleService extends LmsService
                 'price_per_session'  => $class['price_per_session'],
                 'teacher_percentage' => $class['teacher_percentage'],
                 'hw_deadline_time'   => $class['hw_deadline_time'],
+                'hw_deadline_ticks'  => isset($class['hw_deadline_ticks']) ? (int) $class['hw_deadline_ticks'] : 1,
                 'hw_check_hours'     => (int) $class['hw_check_hours'],
+                'hw_check_mode'      => !empty($class['hw_check_mode']) ? (string) $class['hw_check_mode'] : ((string) ($class['class_type'] ?? '') === 'one_on_one' ? 'before_next_session' : 'hours_after_submit'),
+                'hw_check_time'      => !empty($class['hw_check_time']) ? (string) $class['hw_check_time'] : '00:00:00',
+                'hw_check_ticks'     => isset($class['hw_check_ticks']) ? (int) $class['hw_check_ticks'] : 1,
                 'test_grace_hours'   => isset($class['test_grace_hours']) ? (int) $class['test_grace_hours'] : 72,
+                'test_grace_ticks'   => isset($class['test_grace_ticks']) ? (int) $class['test_grace_ticks'] : 1,
                 'start_date'         => $newStartDate,
                 'expected_end_date'  => $newEndDate,
                 'total_sessions'     => $newTotalSessions,
@@ -534,8 +539,13 @@ class CourseCycleService extends LmsService
                 'price_per_session' => isset($data['price_per_session']) ? $data['price_per_session'] : 0,
                 'teacher_percentage' => isset($data['teacher_percentage']) ? $data['teacher_percentage'] : null,
                 'hw_deadline_time' => isset($data['hw_deadline_time']) ? $data['hw_deadline_time'] : null,
+                'hw_deadline_ticks' => isset($data['hw_deadline_ticks']) ? (int) $data['hw_deadline_ticks'] : 1,
                 'hw_check_hours' => isset($data['hw_check_hours']) ? (int) $data['hw_check_hours'] : 24,
+                'hw_check_mode' => !empty($data['hw_check_mode']) ? (string) $data['hw_check_mode'] : ((string) ($class['class_type'] ?? '') === 'one_on_one' ? 'before_next_session' : 'hours_after_submit'),
+                'hw_check_time' => !empty($data['hw_check_time']) ? (string) $data['hw_check_time'] : '00:00:00',
+                'hw_check_ticks' => isset($data['hw_check_ticks']) ? (int) $data['hw_check_ticks'] : 1,
                 'test_grace_hours' => isset($data['test_grace_hours']) ? (int) $data['test_grace_hours'] : 72,
+                'test_grace_ticks' => isset($data['test_grace_ticks']) ? (int) $data['test_grace_ticks'] : 1,
                 'start_date' => $startDate,
                 'expected_end_date' => isset($overrides['expected_end_date']) ? $overrides['expected_end_date'] : null,
                 'total_sessions' => $total,
@@ -1300,60 +1310,32 @@ class CourseCycleService extends LmsService
             $topicNameMap[(int) $topicRow['topic_id']] = (string) $topicRow['name'];
         }
 
-        // Buổi học hiển thị: tuần hiện tại + các buổi sắp tới (tối đa 3); fallback 3 buổi gần nhất
-        $today = date('Y-m-d');
-        $weekMonday = date('Y-m-d', strtotime('monday this week'));
-        $weekSunday = date('Y-m-d', strtotime($weekMonday . ' +6 days'));
+        // BTVN-06: Hiển thị toàn bộ buổi không bị hủy theo thứ tự thời gian; chỉ mở mặc định các buổi thuộc tuần hiện tại
+        if (!function_exists('lms_cal_compute_expanded_session_ids')) {
+            require_once dirname(__DIR__, 2) . '/lib/lms_calendar.php';
+        }
         $visibleSessions = array();
         foreach ($sessions as $session) {
             if ((string) $session['status'] === 'cancelled') {
                 continue;
             }
-            $date = (string) $session['session_date'];
-            if (strcmp($date, $weekMonday) >= 0 && strcmp($date, $weekSunday) <= 0) {
-                $visibleSessions[] = $session;
-            }
-        }
-        if (count($visibleSessions) < 3) {
-            $seen = array();
-            foreach ($visibleSessions as $session) {
-                $seen[(int) $session['id']] = true;
-            }
-            foreach ($sessions as $session) {
-                if ((string) $session['status'] === 'cancelled') {
-                    continue;
-                }
-                if (strcmp((string) $session['session_date'], $today) < 0) {
-                    continue;
-                }
-                if (isset($seen[(int) $session['id']])) {
-                    continue;
-                }
-                $visibleSessions[] = $session;
-                $seen[(int) $session['id']] = true;
-                if (count($visibleSessions) >= 3) {
-                    break;
-                }
-            }
-        }
-        if ($visibleSessions === array() && $sessions !== array()) {
-            $nonCancelled = array();
-            foreach ($sessions as $session) {
-                if ((string) $session['status'] !== 'cancelled') {
-                    $nonCancelled[] = $session;
-                }
-            }
-            $visibleSessions = $nonCancelled !== array()
-                ? array_slice($nonCancelled, -3)
-                : array_slice($sessions, -3);
+            $visibleSessions[] = $session;
         }
         usort($visibleSessions, function ($a, $b) {
             $cmp = strcmp((string) $a['session_date'], (string) $b['session_date']);
             if ($cmp !== 0) {
                 return $cmp;
             }
-            return strcmp((string) $a['start_time'], (string) $b['start_time']);
+            $cmpTime = strcmp((string) $a['start_time'], (string) $b['start_time']);
+            if ($cmpTime !== 0) {
+                return $cmpTime;
+            }
+            return (int) $a['id'] - (int) $b['id'];
         });
+        $expandedMap = lms_cal_compute_expanded_session_ids($visibleSessions);
+        foreach ($visibleSessions as $idx => $vs) {
+            $visibleSessions[$idx]['is_expanded_default'] = !empty($expandedMap[(int) $vs['id']]);
+        }
 
         return array(
             'class'            => $class,
@@ -1401,8 +1383,13 @@ class CourseCycleService extends LmsService
             'price_per_session' => $class['price_per_session'],
             'teacher_percentage' => $class['teacher_percentage'],
             'hw_deadline_time' => $class['hw_deadline_time'],
+            'hw_deadline_ticks' => isset($class['hw_deadline_ticks']) ? (int) $class['hw_deadline_ticks'] : 1,
             'hw_check_hours' => (int) $class['hw_check_hours'],
+            'hw_check_mode' => !empty($class['hw_check_mode']) ? (string) $class['hw_check_mode'] : ((string) ($class['class_type'] ?? '') === 'one_on_one' ? 'before_next_session' : 'hours_after_submit'),
+            'hw_check_time' => !empty($class['hw_check_time']) ? (string) $class['hw_check_time'] : '00:00:00',
+            'hw_check_ticks' => isset($class['hw_check_ticks']) ? (int) $class['hw_check_ticks'] : 1,
             'test_grace_hours' => (int) $class['test_grace_hours'],
+            'test_grace_ticks' => isset($class['test_grace_ticks']) ? (int) $class['test_grace_ticks'] : 1,
             'start_date' => $class['start_date'],
             'expected_end_date' => $expectedEndDate,
             'total_sessions' => (int) $class['total_sessions'],
