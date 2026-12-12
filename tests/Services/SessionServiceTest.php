@@ -1408,6 +1408,14 @@ class SessionServiceTest extends LmsTestCase
             $fb1Files        = \Lms\UserService::decodeJsonArray($afterGrade1['teacher_feedback_files']);
             $this->assertCount(1, $fb1Files);
 
+            // 2b. Trước khi HV nộp bài sửa lần 2: GV ĐƯỢC PHÉP chỉnh sửa nhận xét lần 1
+            $entriesAfterG1 = $this->svc->listHomeworkEntries($sessionId, $this->studentId);
+            $this->assertCount(2, $entriesAfterG1);
+            $fb1PreRevId = (int) $entriesAfterG1[1]['id'];
+            $this->assertTrue($this->svc->updateHomeworkEntry($fb1PreRevId, $this->teacherId, array(
+                'content' => 'Nhận xét lần 1: sửa câu 2 (đã sửa trước khi HV nộp lại).',
+            )));
+
             // 3. HV nộp bài sửa lần 2
             $uSub2 = $makePngUpload('sub2.png');
             $tmpFiles[] = $uSub2['tmp'];
@@ -1480,14 +1488,16 @@ class SessionServiceTest extends LmsTestCase
             );
             $this->assertSame(1, $auditCnt);
 
-            // 7. GV chỉnh sửa lượt feedback 1 (lượt cũ) -> cập nhật entry 1 nhưng KHÔNG ghi đè cột latest trên session_students
+            // 7. GV thử chỉnh sửa lượt feedback 1 (sau khi HV đã nộp bài sửa lần 2) -> PHẢI BỊ CHẶN!
             $okEdit1 = $this->svc->updateHomeworkEntry($fb1EntryId, $this->teacherId, array(
-                'content' => 'Nhận xét lần 1 (bổ sung)',
+                'content' => 'Cố sửa lại nhận xét lần 1 sau khi HV đã nộp bài sửa',
             ));
-            $this->assertTrue($okEdit1);
-            $fb1After = $this->db->safeFetchOne('select content, updated_at from db_lms_homework_entries where id = ?', array($fb1EntryId));
-            $this->assertSame('Nhận xét lần 1 (bổ sung)', (string) $fb1After['content']);
-            $this->assertNotEmpty($fb1After['updated_at']);
+            $this->assertFalse($okEdit1, 'Không được cho GV sửa nhận xét cũ sau khi HV đã nộp bài sửa mới');
+            $this->assertArrayHasKey('entry_id', $this->svc->errors());
+            $this->assertStringContainsString('học sinh đã nộp lại bài sửa', (string) $this->svc->errors()['entry_id']);
+
+            $fb1After = $this->db->safeFetchOne('select content from db_lms_homework_entries where id = ?', array($fb1EntryId));
+            $this->assertSame('Nhận xét lần 1: sửa câu 2 (đã sửa trước khi HV nộp lại).', (string) $fb1After['content']);
 
             $ssStillLatest = $this->db->safeFetchOne('select teacher_feedback_text from db_lms_session_students where id = ?', array($ssId));
             $this->assertSame('Nhận xét lần 2 (đã chỉnh sửa)', (string) $ssStillLatest['teacher_feedback_text']);

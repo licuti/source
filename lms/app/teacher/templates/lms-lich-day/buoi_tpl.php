@@ -433,7 +433,7 @@ if (empty($selectedTopicIds) && !empty($session['topic_id'])) {
                                                 <!-- Lựa chọn 1: Đã chấm xong -> thu gọn thành nút "+ Thêm nhận xét bổ sung" -->
                                                 <div id="<?= e($addBarId) ?>" class="lms-hwt-add-feedback-bar mt-3">
                                                     <span class="small text-success fw-medium">
-                                                        <i class="fa-regular fa-circle-check me-1"></i>Đã hoàn thành nhận xét (<?= (int) max(1, $fbCount) ?> lượt). Bạn có thể bấm "Chỉnh sửa" trực tiếp trên nhận xét cũ nếu cần sửa.
+                                                        <i class="fa-regular fa-circle-check me-1"></i>Đã hoàn thành nhận xét (<?= (int) max(1, $fbCount) ?> lượt). Bạn có thể bấm "Chỉnh sửa" trên nhận xét gần nhất trước khi học sinh nộp bài sửa mới.
                                                     </span>
                                                     <button type="button"
                                                             class="btn btn-sm btn-outline-secondary"

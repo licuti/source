@@ -161,7 +161,7 @@ Chuyển luồng **Học viên nộp BTVN ↔ Giáo viên chấm & nhận xét**
 |---|---|---|
 | 1 | HV có bắt buộc phải đính kèm tệp khi nộp bài sửa không, hay được phép chỉ gửi ghi chú văn bản? | Đã hỗ trợ nộp khi có **ít nhất 1 tệp HOẶC nội dung ghi chú** (có thể siết lại ở frontend/controller nếu cần). |
 | 2 | HV có được sửa/xoá lượt bài nộp cũ sau khi GV đã chấm lượt đó không? | **Không** — lượt cũ đã chấm giữ bất biến làm lịch sử; HV nộp thêm lượt bài sửa mới (`round_no >= 2`). Trước khi chấm lượt 1 vẫn cho gộp/xoá tệp như cũ. |
-| 3 | Khi GV bấm **Chỉnh sửa** một lượt nhận xét đã gửi, có giới hạn thời gian hay cho phép sửa bất kỳ lúc nào? | `SessionService::updateHomeworkEntry()` cho phép GV sửa bất kỳ lúc nào trên lớp mình phụ trách, ghi `updated_at` và lưu đầy đủ `db_lms_audit_logs`. |
+| 3 | Khi GV bấm **Chỉnh sửa** một lượt nhận xét đã gửi, có giới hạn thời gian hay cho phép sửa bất kỳ lúc nào? | **Đã chốt:** GV chỉ được chỉnh sửa nhận xét đã gửi **trước khi học sinh nộp lại bài sửa** (cả Backend `SessionService::updateHomeworkEntry()` lẫn UI `homework_thread.php` đều khoá sửa khi đã có lượt `submission` nộp sau đó). |
 
 ---
 

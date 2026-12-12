@@ -2088,6 +2088,26 @@ class SessionService extends LmsService
             return false;
         }
 
+        // BTVN-09: GV chỉ được chỉnh sửa nhận xét đã gửi TRƯỚC KHI học sinh nộp lại bài sửa.
+        // Nếu đã có bài nộp (submission) của học sinh sau lượt nhận xét này -> khoá chỉnh sửa.
+        $laterSubmission = $this->db->safeFetchOne(
+            'select id from db_lms_homework_entries'
+            . ' where session_student_id = ? and entry_type = ?'
+            . ' and (created_at > ? or (created_at = ? and id > ?))'
+            . ' limit 1',
+            array(
+                (int) $entry['session_student_id'],
+                'submission',
+                (string) $entry['created_at'],
+                (string) $entry['created_at'],
+                $entryId,
+            )
+        );
+        if (!empty($laterSubmission)) {
+            $this->addError('entry_id', 'Không thể chỉnh sửa nhận xét này vì học sinh đã nộp lại bài sửa. Vui lòng thêm nhận xét mới.');
+            return false;
+        }
+
         if (array_key_exists('content', $in)) {
             $content = trim((string) $in['content']);
         } elseif (array_key_exists('teacher_feedback_text', $in)) {

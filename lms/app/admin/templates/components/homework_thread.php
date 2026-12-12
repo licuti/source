@@ -110,10 +110,23 @@ $formatShortTs = function ($dt) {
             $entryIcon  = 'fa-regular fa-comment-dots';
         }
 
-        // Chỉ cho phép GV chỉnh sửa inline đúng lượt feedback do mình tạo (entry thật trong DB, id > 0)
+        // BTVN-09: GV chỉ được chỉnh sửa nhận xét đã gửi TRƯỚC KHI học sinh nộp lại bài sửa.
+        // Vì $entries đã sắp theo (created_at ASC, id ASC), nếu phía sau có bất kỳ lượt submission nào -> khoá sửa.
+        $hasLaterSubmission = false;
+        if ($isTeacherEntry) {
+            for ($j = $idx + 1; $j < $totalEntries; $j++) {
+                if (isset($entries[$j]['entry_type']) && (string) $entries[$j]['entry_type'] === 'submission') {
+                    $hasLaterSubmission = true;
+                    break;
+                }
+            }
+        }
+
+        // Chỉ cho phép GV chỉnh sửa inline đúng lượt feedback do mình tạo (id > 0) và chưa có bài sửa nộp sau đó
         $canEditThis = ($canEditEntry
             && $viewerRole === 'teacher'
             && $isTeacherEntry
+            && !$hasLaterSubmission
             && $entryId > 0
             && $viewerUserId > 0
             && $authorId === $viewerUserId
